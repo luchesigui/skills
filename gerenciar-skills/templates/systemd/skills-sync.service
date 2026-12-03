@@ -1,0 +1,8 @@
+# Template for skills-install-job: the repo placeholder is replaced at install time.
+[Unit]
+Description=Sync the skills library (git pull --rebase; never commits or pushes)
+
+[Service]
+Type=oneshot
+Environment="SKILLS_REPO=__REPO__"
+ExecStart=/usr/bin/env bash "__REPO__/gerenciar-skills/scripts/skills-sync"

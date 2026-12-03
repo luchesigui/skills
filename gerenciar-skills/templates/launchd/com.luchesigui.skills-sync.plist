@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template for skills-install-job: the repo and home placeholders are replaced at install time. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.luchesigui.skills-sync</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__REPO__/gerenciar-skills/scripts/skills-sync</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>SKILLS_REPO</key>
+    <string>__REPO__</string>
+  </dict>
+  <key>StartInterval</key>
+  <integer>1800</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>StandardOutPath</key>
+  <string>__HOME__/.local/state/skills-sync.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.local/state/skills-sync.err.log</string>
+</dict>
+</plist>

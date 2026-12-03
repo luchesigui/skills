@@ -1,0 +1,12 @@
+# Template for skills-install-job.
+[Unit]
+Description=Run skills-sync every 30 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=30min
+Persistent=true
+Unit=skills-sync.service
+
+[Install]
+WantedBy=timers.target
