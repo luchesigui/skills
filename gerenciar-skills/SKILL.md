@@ -22,6 +22,15 @@ Run `scripts/skills-status`. It does a `git fetch`, then reports: branch, ahead/
 ## 3. Link skills into the harnesses
 `scripts/skills-link --dry-run` first, then without the flag after the user agrees. It links each repo skill into `~/.claude/skills`, `~/.agents/skills` and `~/.gemini/config/skills` (use `--target <dir>` to change). It never replaces a real folder or a link that points elsewhere; it reports them. Do not edit harness folders by hand.
 
+## 3b. Sync job
+`scripts/skills-sync` pulls the library and links new skills. A scheduled job runs it every 30 minutes.
+- What it does: takes a lock, `git fetch`, then `git pull --rebase --autostash origin main`, then `scripts/skills-link` for new skills. It **never commits and never pushes**; local commits ahead of origin are only logged.
+- When it stops (exit 1, notification and log line starting with `AVISO`): a rebase in progress, conflict markers in the tree, a branch other than `main`, or a pull that conflicts. On conflict it runs `git rebase --abort` and, if the autostash could not be reapplied, logs which stash holds the local changes. It never resolves anything; go to "Conflicts".
+- A failed fetch (network, credential) is only logged; it exits 0 and retries next run.
+- Log: `${XDG_STATE_HOME:-~/.local/state}/skills-sync.log`, one line per event. `scripts/skills-status` prints the last line.
+- `scripts/skills-sync --dry-run` fetches and shows what it would pull (log and diff stat) without changing anything.
+- Install the job with `scripts/skills-install-job --dry-run` first, then without the flag after the user agrees. macOS: launchd agent in `~/Library/LaunchAgents`. Linux/WSL: systemd user timer in `~/.config/systemd/user`, or a `*/30` crontab line when `systemctl --user` is not available. Remove with `--uninstall`. Templates live in `templates/launchd/` and `templates/systemd/`.
+
 ## 4. Add a skill
 1. Name in `[a-z0-9-]`, equal to the frontmatter `name`. Check it does not already exist in the repo or in a harness folder on this machine; if it does, ask.
 2. Create `<name>/SKILL.md` with `name` and `description` (what it does and when to use it). Add `scripts/`, `templates/` or `references/` as needed.
@@ -43,7 +52,7 @@ Signs: the sync job warned, `git status` shows a rebase in progress, or `git pul
 1. Do not resolve silently. Run `git status` and `git diff --name-only --diff-filter=U`.
 2. If the user does not want to resolve now: `git rebase --abort`. Local commits are kept.
 3. To resolve: show both versions per file, propose the merge, get OK, `git add <file>`, `git rebase --continue`, then "Push".
-4. A dirty tree (the sync job postponed the pull): show the diff and ask whether to commit and push, `git stash`, or discard. Discard only with explicit OK.
+4. A dirty tree, or local changes left in a stash by the sync job (`git stash list`): show the diff and ask whether to commit and push, `git stash`, or discard. Discard only with explicit OK.
 
 ## 8. Rules
 - Every external action (push, creating or renaming a repo, credentials, harness config, launchd/systemd/routine) needs the user's OK.
