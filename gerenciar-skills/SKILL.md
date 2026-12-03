@@ -1,0 +1,51 @@
+---
+name: gerenciar-skills
+description: Manages the shared skills library (the git repo luchesigui/skills, cloned on each machine). Lists the skills in the repo, shows this machine's sync status, links skills into the harnesses, adds or updates a skill, pushes, and walks through conflicts. Use for "quais skills eu tenho", "sincroniza as skills", "adiciona ou atualiza a skill X", "manda essa skill pro repo", or when a sync job warns about a conflict or uncommitted changes.
+---
+
+# Gerenciar skills
+
+The library is a git repo with a **flat layout**: each skill is a top-level folder `<name>/` containing `SKILL.md`. There is no `skills/` wrapper. Harnesses on this machine see the skills through one symlink per skill, created by `scripts/skills-link`. Each skill keeps machine or person specific state in its own gitignored `local/` folder (`*/local/`).
+
+`<SKILL_DIR>` is the directory containing this `SKILL.md`; the repo root is its parent.
+
+## 0. Find the repo
+In order: env `SKILLS_REPO`; the parent of `<SKILL_DIR>` after resolving symlinks (`readlink -f`); `~/Projects/skills`; `~/Dev/skills`; `/home/box/agent-data/skills-repo`. Confirm with `git -C <dir> remote get-url origin` (it must end in `luchesigui/skills.git`). If not found, stop and tell the user. Never clone without being asked.
+
+## 1. List
+- `scripts/skills-status --list` prints each skill folder with its `description` first sentence.
+- Also tell the user which skills on this machine are **not** in the repo (real folders in `~/.claude/skills`, `~/.agents/skills`, `~/.gemini/config/skills`), ignoring `synced`, `.system`, `.trash`, and links that point outside the repo. Do not propose migrating anything unless asked.
+
+## 2. Sync status
+Run `scripts/skills-status`. It does a `git fetch`, then reports: branch, ahead/behind, dirty files, a rebase in progress, broken links into the repo, skills that are in the repo but not linked here, and the last sync log line if a sync job exists. Summarize in at most 5 lines: up to date, behind N, ahead N, dirty, conflict.
+
+## 3. Link skills into the harnesses
+`scripts/skills-link --dry-run` first, then without the flag after the user agrees. It links each repo skill into `~/.claude/skills`, `~/.agents/skills` and `~/.gemini/config/skills` (use `--target <dir>` to change). It never replaces a real folder or a link that points elsewhere; it reports them. Do not edit harness folders by hand.
+
+## 4. Add a skill
+1. Name in `[a-z0-9-]`, equal to the frontmatter `name`. Check it does not already exist in the repo or in a harness folder on this machine; if it does, ask.
+2. Create `<name>/SKILL.md` with `name` and `description` (what it does and when to use it). Add `scripts/`, `templates/` or `references/` as needed.
+3. **The skill must be generic.** No company, client, PR, person, meeting, machine specific path or secret. Anything specific is created by the skill's setup in `<name>/local/` (gitignored) and the shape ships as `templates/*.example.*`. It must work without `local/` (or run its setup).
+4. Run `scripts/skills-link`, test the skill in a harness, then "Push".
+
+## 5. Update a skill
+Edit it in the repo (or through the symlink, which is the same file). Do not edit mirrored copies (a Windows mirror, or `workflows/` on a bot box); edit the repo and re-sync. Then "Push".
+
+## 6. Push
+**Always show the diff and get the user's OK before committing and before pushing.**
+1. `git -C <repo> status` and `git diff`. Confirm nothing from a `local/` folder or any secret is staged.
+2. Audit the staged diff for anything company, person or machine specific (company names, internal hosts, work e-mail addresses, tokens). If found, stop and report.
+3. Commit with a clear message, `git pull --rebase`, then `git push`. Stage explicit paths, never `git add -A` blindly.
+4. Never `push --force` and never rewrite pushed history.
+
+## 7. Conflicts
+Signs: the sync job warned, `git status` shows a rebase in progress, or `git pull --rebase` failed.
+1. Do not resolve silently. Run `git status` and `git diff --name-only --diff-filter=U`.
+2. If the user does not want to resolve now: `git rebase --abort`. Local commits are kept.
+3. To resolve: show both versions per file, propose the merge, get OK, `git add <file>`, `git rebase --continue`, then "Push".
+4. A dirty tree (the sync job postponed the pull): show the diff and ask whether to commit and push, `git stash`, or discard. Discard only with explicit OK.
+
+## 8. Rules
+- Every external action (push, creating or renaming a repo, credentials, harness config, launchd/systemd/routine) needs the user's OK.
+- Do not touch skills that are not in the repo (third-party installs, a `synced/` folder, a harness's bundled `.system`, app skills).
+- When in doubt, report and stop.

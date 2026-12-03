@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Read-only status of the skills library on this machine. Usage: skills-status [--list]
+set -u
+REPO="${SKILLS_REPO:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}"
+cd "$REPO" || { echo "repo not found: $REPO"; exit 1; }
+if [ "${1:-}" = "--list" ]; then
+  for d in */; do n=${d%/}; [ -f "$n/SKILL.md" ] || continue
+    desc=$(awk '/^description:/{sub(/^description: */,""); print; exit}' "$n/SKILL.md" | cut -c1-110)
+    printf '%-22s %s\n' "$n" "$desc"
+  done; exit 0
+fi
+echo "repo:   $REPO ($(git remote get-url origin 2>/dev/null))"
+git fetch --quiet origin 2>/dev/null || echo "fetch: failed (network or credential)"
+echo "branch: $(git rev-parse --abbrev-ref HEAD) $(git status -sb | head -1 | sed 's/^## //')"
+if [ -d .git/rebase-merge ] || [ -d .git/rebase-apply ]; then echo "STATE:  rebase in progress"; fi
+dirty=$(git status --porcelain | wc -l | tr -d ' '); echo "dirty:  $dirty file(s)"
+for t in "$HOME/.claude/skills" "$HOME/.agents/skills" "$HOME/.gemini/config/skills"; do
+  [ -d "$t" ] || continue
+  for d in */; do n=${d%/}; [ -f "$n/SKILL.md" ] || continue
+    [ -L "$t/$n" ] || echo "not linked: $t/$n"
+  done
+  find "$t" -maxdepth 1 -xtype l 2>/dev/null | sed 's/^/broken link: /'
+done
+L="${XDG_STATE_HOME:-$HOME/.local/state}/skills-sync.log"; [ -f "$L" ] && echo "last sync: $(tail -1 "$L")"
+exit 0
