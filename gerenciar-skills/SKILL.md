@@ -20,7 +20,7 @@ In order: env `SKILLS_REPO`; the parent of `<SKILL_DIR>` after resolving symlink
 Run `scripts/skills-status`. It does a `git fetch`, then reports: branch, ahead/behind, dirty files, a rebase in progress, broken links into the repo, skills that are in the repo but not linked here, and the last sync log line if a sync job exists. Summarize in at most 5 lines: up to date, behind N, ahead N, dirty, conflict.
 
 ## 3. Link skills into the harnesses
-`scripts/skills-link --dry-run` first, then without the flag after the user agrees. It links each repo skill into `~/.claude/skills`, `~/.agents/skills` and `~/.gemini/config/skills` (use `--target <dir>` to change). It never replaces a real folder or a link that points elsewhere; it reports them. Do not edit harness folders by hand.
+`scripts/skills-link --dry-run` first, then without the flag after the user agrees. It links each repo skill into `~/.claude/skills`, `~/.agents/skills` and `~/.gemini/config/skills` (use `--target <dir>` to change). If a skill has a `commands/` folder, it also links `*.md` into `~/.claude/commands/` and `*.toml` into `~/.gemini/commands/`, and creates those directories when the parent harness folder already exists. `--target` only changes skill destinations. It never replaces a real folder or a link that points elsewhere; it reports them. Do not edit harness folders by hand.
 
 ## 3b. Sync job
 `scripts/skills-sync` pulls the library and links new skills. A scheduled job runs it weekly, Thursday 10:00 America/Sao_Paulo (the machine's local time, so the machine must be set to that time zone).

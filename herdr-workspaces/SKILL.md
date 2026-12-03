@@ -5,7 +5,7 @@ description: >-
   (Claude, agy) in Herdr: one space per context (SPIKE, TASK, PR, PROJ),
   delegation in tabs, and progress recorded in the context note. Works
   with documentar-trabalho. Triggers like "abre um space", "fecha o
-  space", "retoma o spike", "open a Herdr space".
+  space", "retoma o spike", "open a Herdr space", "/close-workspace".
 ---
 # Herdr workspaces (one space per context)
 
@@ -72,7 +72,30 @@ Translate the labels if the vault is in another language.
 3. Start the coding agent. If the note has a session id and that session still exists, use the agent's resume flag (for example `claude --resume <id>`); otherwise start clean.
 4. Tell the agent to read the note and continue from the next step. Confirm with the user before acting if the external state has changed (new comments, a new commit from the author).
 
-**Close for good:** only with the user's OK. Mark `State: done` in the note, commit locally if the vault is versioned, and close the space.
+**Close for good:** only with the user's OK. The `/close-workspace ... done` command counts as that OK. Mark `State: done` in the note, commit locally if the vault is versioned, and close the space.
+
+### Close with the `/close-workspace` command
+
+The slash command `/close-workspace [space-name] [done]` runs the close flow. Invoking the command is the user's OK; do not ask for a second confirmation.
+
+- With no name, close the current space (the one the agent is running in). If that is ambiguous, ask which space.
+- Never close a fixed space listed in the config (for example a long-lived app space) unless the command names it explicitly.
+
+Steps:
+1. Ask the space's agent(s) to update the context note's Resume block (`## Resume`, or `## Retomada` if the vault uses Portuguese) with the real state and the exact next step, or do it yourself. Verify the note.
+2. Default is a pause: set `State: on hold` (or `waiting on author` / `waiting on review` when that is the real state). In a Portuguese vault: `Estado: em espera` or `aguardando ...`. With the `done` argument, set `State: done` (`Estado: concluído`).
+3. Commit the note locally when the vault is versioned. Do not push the notes repo unless that repo's rules allow it.
+4. Stop the agents cleanly in each of the space's tabs (exit Claude or agy). Do not kill processes you did not start, except those in this space's own tabs. Never type into a composer that already has text; if a composer has a human draft, stop and report it, and leave the space open.
+5. Close the space with `herdr-app do space.close --id "<space-id>" --confirmed true` on the herdr-app host.
+6. Report the note path, the note commit, and what was closed.
+
+To make the command available in Claude Code and in Gemini CLI (agy), link the files in `commands/` after the skill itself is linked (or let `gerenciar-skills/scripts/skills-link` do it):
+
+```bash
+mkdir -p ~/.claude/commands ~/.gemini/commands
+ln -s <SKILL_DIR>/commands/close-workspace.md ~/.claude/commands/close-workspace.md
+ln -s <SKILL_DIR>/commands/close-workspace.toml ~/.gemini/commands/close-workspace.toml
+```
 
 ## 4. Commands
 Replace placeholders with values from the config.
@@ -130,7 +153,7 @@ Keep it conversational. Ask concise questions, show detected defaults, then writ
 6. Create `local/` if it is missing. It is gitignored (`*/local/` in the library root). Do not put secrets in it.
 
 ## 9. Rules
-- Close a space for good only with the user's OK.
+- Close a space for good only with the user's OK. The `/close-workspace` command counts as that OK.
 - No secrets, passwords or tokens in this skill, in `local/config.md` or in briefings.
 - The next step must stay explicit in the note and in the reply.
 - When in doubt, ask.

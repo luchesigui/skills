@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Link every skill folder of the library into harness skill directories, one symlink per skill.
+# Also links optional slash commands from each skill's commands/ folder:
+#   *.md   -> ~/.claude/commands/   (Claude Code)
+#   *.toml -> ~/.gemini/commands/   (Gemini CLI / agy)
 # Usage: skills-link [--dry-run] [--target DIR]...
 # Never replaces a real folder or a link that points somewhere else; it reports them.
+# --target only changes skill destinations; command links always use the paths above.
 set -u
 REPO="${SKILLS_REPO:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}"
 DRY=0; TARGETS=()
@@ -28,3 +32,51 @@ for t in "${TARGETS[@]}"; do
     fi
   done
 done
+
+# Slash commands shipped inside skills (optional commands/ folder).
+# Create the destination only when the parent harness directory already exists.
+link_commands() {
+  local src_ext="$1" dest_dir="$2" parent
+  parent="$(dirname "$dest_dir")"
+  if [ ! -d "$dest_dir" ]; then
+    if [ ! -d "$parent" ]; then
+      echo "skip (missing dir): $dest_dir"
+      return
+    fi
+    if [ $DRY -eq 1 ]; then
+      echo "would mkdir $dest_dir"
+    else
+      mkdir -p "$dest_dir" && echo "mkdir   $dest_dir"
+    fi
+  fi
+  for d in "$REPO"/*/; do
+    local skill="${d%/}"
+    [ -d "$skill/commands" ] || continue
+    for f in "$skill/commands/"*."$src_ext"; do
+      [ -f "$f" ] || continue
+      local base dest
+      base="$(basename "$f")"
+      dest="$dest_dir/$base"
+      if [ -L "$dest" ]; then
+        local cur
+        cur="$(readlink -f "$dest")"
+        if [ "$cur" = "$(readlink -f "$f")" ]; then
+          echo "ok      $dest"
+        else
+          echo "CONFLICT $dest -> $(readlink "$dest") (not the library)"
+        fi
+      elif [ -e "$dest" ]; then
+        echo "CONFLICT $dest is a real file; not touched"
+      else
+        if [ $DRY -eq 1 ]; then
+          echo "would link $dest -> $f"
+        else
+          ln -s "$f" "$dest" && echo "linked  $dest"
+        fi
+      fi
+    done
+  done
+}
+
+link_commands md "$HOME/.claude/commands"
+link_commands toml "$HOME/.gemini/commands"

@@ -9,7 +9,7 @@ A personal, shared library of agent skills. Each top-level folder is one skill (
 | [`review-pr`](review-pr/) | Evidence-based GitHub pull request review with parallel specialist agents, deterministic gating and your own voice. |
 | [`documentar-trabalho`](documentar-trabalho/) | Decides how much to write down about a piece of work and updates the right note in your notes vault. |
 | [`gerenciar-skills`](gerenciar-skills/) | Manages this library: list skills, check sync status, add or update a skill, push, resolve conflicts. |
-| [`herdr-workspaces`](herdr-workspaces/) | One Herdr space per context (spike, task, PR or project), with coding agents in tabs and progress in the context note. |
+| [`herdr-workspaces`](herdr-workspaces/) | One Herdr space per context (spike, task, PR or project), with coding agents in tabs and progress in the context note. `/close-workspace` pauses or finishes a space. |
 
 ## Layout
 
@@ -17,7 +17,7 @@ A personal, shared library of agent skills. Each top-level folder is one skill (
 skills/                      # this repo (the library itself)
 ??? <skill-name>/
 ?   ??? SKILL.md             # required: frontmatter (name, description) + instructions
-?   ??? scripts/ templates/ references/   # optional
+?   ??? scripts/ templates/ references/ commands/   # optional
 ?   ??? local/               # created by the skill's setup, gitignored (*/local/)
 ??? .gitignore
 ??? README.md
@@ -37,6 +37,14 @@ git clone git@github.com:luchesigui/skills.git ~/Projects/skills   # or https://
 ```
 
 Default targets: `~/.claude/skills`, `~/.agents/skills` (Codex and others), `~/.gemini/config/skills` (Antigravity). Pass `--target <dir>` to choose others. An existing real folder with the same name is never replaced; the script reports it.
+
+If a skill ships slash commands in `commands/`, `skills-link` also links `*.md` into `~/.claude/commands/` (Claude Code) and `*.toml` into `~/.gemini/commands/` (Gemini CLI / agy). It creates those directories when the parent harness folder already exists. You can also link one by hand:
+
+```bash
+mkdir -p ~/.claude/commands ~/.gemini/commands
+ln -s ~/Projects/skills/herdr-workspaces/commands/close-workspace.md ~/.claude/commands/close-workspace.md
+ln -s ~/Projects/skills/herdr-workspaces/commands/close-workspace.toml ~/.gemini/commands/close-workspace.toml
+```
 
 Then run each skill's setup the first time you use it (for example `/review-pr setup`). That writes the skill's `local/` folder.
 
