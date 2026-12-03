@@ -62,7 +62,7 @@ PR # / URL
 Everything personal or company-specific lives in `local/` (gitignored) — or in `REVIEW_PR_HOME` / `~/.config/review-pr/` if the skill is installed read-only:
 
 ```text
-review-pr/
+review-pr/   (a folder of the skills library)
 ├── SKILL.md, setup.md, agents.md, recheck.md   # Public workflow & briefs
 ├── harness/                                    # Claude Code, Codex, Antigravity adapters
 ├── scripts/                                    # Stdlib-only Python scripts (gather, gate, run_agent, stage, authors, outcomes, doctor)
@@ -84,15 +84,17 @@ review-pr/
 
 ### 1. Install
 
-Clone into your skills directory (or keep one copy and symlink it across harnesses):
+`review-pr` lives in the [`luchesigui/skills`](https://github.com/luchesigui/skills) library, as the top-level `review-pr/` folder. Clone the library once and link the skill into each harness (see the library README):
 
 ```bash
-git clone https://github.com/luchesigui/pr-review-skill.git ~/.claude/skills/review-pr
+git clone https://github.com/luchesigui/skills.git ~/Projects/skills
 
-# Optional: share the exact same skill & local/ state across harnesses
-ln -s ~/.claude/skills/review-pr ~/.codex/skills/review-pr
-ln -s ~/.claude/skills/review-pr ~/.gemini/config/skills/review-pr
+ln -s ~/Projects/skills/review-pr ~/.claude/skills/review-pr
+ln -s ~/Projects/skills/review-pr ~/.agents/skills/review-pr            # Codex
+ln -s ~/Projects/skills/review-pr ~/.gemini/config/skills/review-pr     # Antigravity
 ```
+
+All harnesses then share the same skill and the same `local/` state (`~/Projects/skills/review-pr/local/`, gitignored).
 
 ### 2. First-Time Setup
 
