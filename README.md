@@ -45,7 +45,7 @@ Then run each skill's setup the first time you use it (for example `/review-pr s
 - Push when you change a skill. Commit only skill files; `*/local/` is ignored on purpose.
 - On conflict, stop and resolve it deliberately (see `gerenciar-skills`). Never force-push.
 - `gerenciar-skills/scripts/skills-sync` does one sync: `git pull --rebase --autostash origin main`, then links new skills. On conflict it aborts the rebase, logs and notifies; it never commits, pushes or resolves anything. `--dry-run` shows what it would pull. Log: `~/.local/state/skills-sync.log`.
-- `gerenciar-skills/scripts/skills-install-job` schedules `skills-sync` every 30 minutes: a launchd agent on macOS, a systemd user timer on Linux/WSL, or a crontab line when systemd is not available. Run it with `--dry-run` first; `--uninstall` removes the job.
+- `gerenciar-skills/scripts/skills-install-job` schedules `skills-sync` weekly, Thursday 10:00 America/Sao_Paulo (machine local time): a launchd agent on macOS, a systemd user timer on Linux/WSL, or a crontab line when systemd is not available. Run it with `--dry-run` first; `--uninstall` removes the job.
 
 ## Adding a skill
 

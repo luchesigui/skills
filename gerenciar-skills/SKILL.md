@@ -23,13 +23,13 @@ Run `scripts/skills-status`. It does a `git fetch`, then reports: branch, ahead/
 `scripts/skills-link --dry-run` first, then without the flag after the user agrees. It links each repo skill into `~/.claude/skills`, `~/.agents/skills` and `~/.gemini/config/skills` (use `--target <dir>` to change). It never replaces a real folder or a link that points elsewhere; it reports them. Do not edit harness folders by hand.
 
 ## 3b. Sync job
-`scripts/skills-sync` pulls the library and links new skills. A scheduled job runs it every 30 minutes.
+`scripts/skills-sync` pulls the library and links new skills. A scheduled job runs it weekly, Thursday 10:00 America/Sao_Paulo (the machine's local time, so the machine must be set to that time zone).
 - What it does: takes a lock, `git fetch`, then `git pull --rebase --autostash origin main`, then `scripts/skills-link` for new skills. It **never commits and never pushes**; local commits ahead of origin are only logged.
 - When it stops (exit 1, notification and log line starting with `AVISO`): a rebase in progress, conflict markers in the tree, a branch other than `main`, or a pull that conflicts. On conflict it runs `git rebase --abort` and, if the autostash could not be reapplied, logs which stash holds the local changes. It never resolves anything; go to "Conflicts".
-- A failed fetch (network, credential) is only logged; it exits 0 and retries next run.
+- A failed fetch (network, credential) is only logged; it exits 0 and retries on the next weekly run; run `scripts/skills-sync` by hand to sync sooner.
 - Log: `${XDG_STATE_HOME:-~/.local/state}/skills-sync.log`, one line per event. `scripts/skills-status` prints the last line.
 - `scripts/skills-sync --dry-run` fetches and shows what it would pull (log and diff stat) without changing anything.
-- Install the job with `scripts/skills-install-job --dry-run` first, then without the flag after the user agrees. macOS: launchd agent in `~/Library/LaunchAgents`. Linux/WSL: systemd user timer in `~/.config/systemd/user`, or a `*/30` crontab line when `systemctl --user` is not available. Remove with `--uninstall`. Templates live in `templates/launchd/` and `templates/systemd/`.
+- Install the job with `scripts/skills-install-job --dry-run` first, then without the flag after the user agrees. macOS: launchd agent in `~/Library/LaunchAgents`. Linux/WSL: systemd user timer in `~/.config/systemd/user`, or a weekly crontab line (`0 10 * * 4`) when `systemctl --user` is not available. Remove with `--uninstall`. Templates live in `templates/launchd/` and `templates/systemd/`.
 
 ## 4. Add a skill
 1. Name in `[a-z0-9-]`, equal to the frontmatter `name`. Check it does not already exist in the repo or in a harness folder on this machine; if it does, ask.

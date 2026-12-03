@@ -15,10 +15,17 @@
     <key>SKILLS_REPO</key>
     <string>__REPO__</string>
   </dict>
-  <key>StartInterval</key>
-  <integer>1800</integer>
-  <key>RunAtLoad</key>
-  <true/>
+  <!-- Weekly, Thursday 10:00 in the machine's time zone (set the Mac to America/Sao_Paulo).
+       launchd runs a calendar job missed while the Mac slept once it wakes. -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key>
+    <integer>4</integer>
+    <key>Hour</key>
+    <integer>10</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
   <key>ProcessType</key>
   <string>Background</string>
   <key>StandardOutPath</key>
