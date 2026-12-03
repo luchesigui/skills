@@ -1,0 +1,8 @@
+# Per-skill local state produced by each skill's setup (config, notes, caches). Never versioned.
+*/local/
+
+# Python bytecode and OS junk
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
