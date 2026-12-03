@@ -9,6 +9,7 @@ A personal, shared library of agent skills. Each top-level folder is one skill (
 | [`review-pr`](review-pr/) | Evidence-based GitHub pull request review with parallel specialist agents, deterministic gating and your own voice. |
 | [`documentar-trabalho`](documentar-trabalho/) | Decides how much to write down about a piece of work and updates the right note in your notes vault. |
 | [`gerenciar-skills`](gerenciar-skills/) | Manages this library: list skills, check sync status, add or update a skill, push, resolve conflicts. |
+| [`herdr-workspaces`](herdr-workspaces/) | One Herdr space per context (spike, task, PR or project), with coding agents in tabs and progress in the context note. |
 
 ## Layout
 
