@@ -40,3 +40,14 @@ Per-agent overrides of the generic `TASK - <nome>` default. Each override applie
 Long-lived spaces that must not be duplicated or changed unless the user asks.
 
 - <space name>
+
+## Usage preflight
+- ai_usage: <SKILL_DIR>/scripts/ai-usage    # optionally link onto PATH as ai-usage
+- ai_usage_command: ai-usage --pretty       # run ON the coding host, where claude and agy are logged in
+- ai_usage_hc_cwd: /path/to/work            # cwd for the throwaway hc terminal (macOS keychain fallback). The script also reads env AI_USAGE_HC_CWD. Default: the user's home.
+- auto_execute_after_spike_default: false   # human validation gate after a spike; change only when the user says so
+- task_depends_field: depends_on            # on Task notes; Portuguese vaults may use depende_de
+- thresholds:
+  - no_new_workers_5h_lt: 20
+  - no_new_workers_weekly_lt: 15
+  - nothing_lt: 5

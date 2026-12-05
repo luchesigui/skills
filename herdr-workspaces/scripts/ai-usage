@@ -1,0 +1,576 @@
+#!/usr/bin/env python3
+"""ai-usage: imprime UM JSON com o uso restante de cada provider de IA nesta maquina
+e uma sugestao de roteamento por etapa (spike / orquestrador / worker / verificador).
+
+Fontes (todas nao interativas, nenhuma le credenciais):
+  - agy:    `agy usage --json`. Se o SSH cair no keychain ("Please sign in" /
+            "User interaction is not allowed"), relanca num terminal throwaway
+            do Herdr Core (`hc run --bg --name ai-usage-agy ...`), que roda na
+            sessao GUI e acessa o login. Claude NAO precisa disso (funciona no SSH).
+  - claude: `claude auth status` (so loggedIn/plano) e `claude -p "/usage" --output-format json`
+            (comando local: 0 tokens, custo 0) -> "Current session: X% used", "Current week: Y% used"
+            proxy auxiliar: soma de message.usage em ~/.claude/projects/*/*.jsonl (tokens, nunca %)
+  - gemini CLI, cursor-agent: so deteccao; sem comando de uso nao interativo conhecido.
+
+Uso: ai-usage [--no-claude-usage] [--no-proxy] [--pretty]
+Rode no host onde claude e agy estao logados (o coding host). AI_USAGE_HC_CWD
+define o cwd do terminal throwaway do hc (padrao: o home do usuario).
+Python 3 stdlib apenas. Nunca imprime e-mail, org id, tokens ou credenciais.
+"""
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timedelta, timezone
+
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:  # pragma: no cover
+    ZoneInfo = None
+
+HOME = os.path.expanduser("~")
+NOW = datetime.now(timezone.utc)
+
+# Limiares iniciais
+NO_NEW_WORKERS_5H = 20.0
+NO_NEW_WORKERS_WEEK = 15.0
+NOTHING_BELOW = 5.0
+
+
+def find_bin(name, extra=()):
+    for p in (os.path.join(HOME, ".local/bin", name), f"/opt/homebrew/bin/{name}", f"/usr/local/bin/{name}", *extra):
+        if os.path.isfile(p) and os.access(p, os.X_OK):
+            return p
+    return shutil.which(name)
+
+
+def run(cmd, timeout=60, cwd=None):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+                           stdin=subprocess.DEVNULL, cwd=cwd)
+        return r.returncode, r.stdout, r.stderr
+    except Exception as e:  # timeout, not found...
+        return -1, "", f"{type(e).__name__}"
+
+
+def bucket(**kw):
+    base = dict(installed=False, logged_in=None, five_hour_remaining_pct=None, weekly_remaining_pct=None,
+                reset_5h=None, reset_weekly=None, source=None, verified=False, family=None, notes=[])
+    base.update(kw)
+    return base
+
+
+def iso(dt):
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if dt else None
+
+
+# ---------------------------------------------------------------- agy
+# SSH nao abre o login keychain do macOS (`security show-keychain-info` ->
+# "User interaction is not allowed"). O agy entao responde "Please sign in"
+# mesmo com a conta logada na sessao GUI. O fallback relanca o comando num
+# terminal throwaway do Herdr Core, que herda a sessao grafica.
+AGY_SOURCE_DIRECT = "agy usage --json"
+AGY_SOURCE_HC = 'agy usage --json via hc run (sessao GUI; SSH nao acessa o keychain)'
+
+
+def looks_like_sign_in_error(out, err):
+    blob = f"{out or ''} {err or ''}".lower()
+    return "sign in" in blob or "user interaction is not allowed" in blob
+
+
+def extract_json_object(text):
+    i = (text or "").find("{")
+    if i < 0:
+        return None
+    try:
+        data, _ = json.JSONDecoder().raw_decode(text[i:])
+        return data
+    except Exception:
+        return None
+
+
+def apply_agy_data(data, gem, cg, source, via_hc=False):
+    groups = data["command"]["data"]["groups"]
+    for g in groups:
+        tgt = gem if g.get("name", "").lower().startswith("gemini") else cg
+        tgt["logged_in"] = data.get("status") == "SUCCESS"
+        tgt["source"] = source
+        tgt["verified"] = True
+        if via_hc:
+            tgt["notes"].append("lido via terminal throwaway do Herdr Core (keychain da sessao GUI)")
+        for bk in g.get("buckets", []):
+            pct = round(float(bk["remaining_fraction"]) * 100, 1)
+            reset = bk.get("reset_time")
+            if reset and reset.startswith("1970"):
+                reset = None
+                tgt["notes"].append(f"balde {bk.get('window')} sem uso registrado (reset 1970)")
+            if bk.get("window") == "5h":
+                tgt["five_hour_remaining_pct"], tgt["reset_5h"] = pct, reset
+            elif bk.get("window") == "weekly":
+                tgt["weekly_remaining_pct"], tgt["reset_weekly"] = pct, reset
+
+
+def hc_agy_name(hc):
+    base = "ai-usage-agy"
+    code, out, _ = run([hc, "get", base, "--json"], timeout=10)
+    if code != 0:
+        return base
+    try:
+        info = json.loads(out)
+        if info.get("state") in ("finished", "dead"):
+            run([hc, "rm", base], timeout=10)
+            return base
+    except Exception:
+        pass
+    return f"aiu-agy-{str(os.getpid())[-4:]}"
+
+
+def run_agy_via_hc(agy_bin):
+    """Roda `agy usage --json` numa sessao GUI via Herdr Core. Nao toca abas existentes."""
+    hc = find_bin("hc")
+    if not hc:
+        return None, "hc nao encontrado; fallback GUI indisponivel"
+    name = hc_agy_name(hc)
+    try:
+        hc_cwd = os.environ.get("AI_USAGE_HC_CWD") or HOME
+        code, out, err = run(
+            [hc, "run", "--bg", "--name", name, "--cwd", hc_cwd,
+             "--no-notify", "--no-parent", "--", agy_bin, "usage", "--json"],
+            timeout=30,
+        )
+        if code != 0:
+            return None, f"hc run falhou (rc={code})"
+        run([hc, "wait", name, "--timeout", "30"], timeout=45)
+        rcode, rout, rerr = run([hc, "read", "--lines", "400", name], timeout=15)
+        data = extract_json_object(rout or "")
+        if not data:
+            blob = f"{rout or ''} {rerr or ''}"
+            return None, blob.strip() or f"hc read vazio (rc={rcode})"
+        return data, None
+    finally:
+        run([hc, "kill", name], timeout=10)
+        run([hc, "rm", name], timeout=10)
+
+
+def keychain_blocked_over_ssh():
+    code, out, err = run(["security", "show-keychain-info"], timeout=10)
+    blob = f"{out or ''} {err or ''}".lower()
+    return "user interaction is not allowed" in blob
+
+
+def read_agy():
+    b = find_bin("agy")
+    gem = bucket(family="google", models="agy --model gemini-4-neon-high|gemini-4-hydrogen-medium|gemini-4-carbon-medium (reserva; mesmo balde Gemini)")
+    cg = bucket(family="anthropic", models="agy --model claude-opus-5-5-high|claude-sonnet-5-5-medium (balde Google, nao a assinatura Anthropic)")
+    if not b:
+        return {"agy_gemini": gem, "agy_claude_gpt": cg}
+    gem["installed"] = cg["installed"] = True
+    code, out, err = run([b, "usage", "--json"], timeout=60)
+    data = extract_json_object(out or "")
+    source = AGY_SOURCE_DIRECT
+    via_hc = False
+    if data is None or "command" not in data:
+        if looks_like_sign_in_error(out, err) or keychain_blocked_over_ssh():
+            data, hc_err = run_agy_via_hc(b)
+            if data is not None and "command" in data:
+                source = AGY_SOURCE_HC
+                via_hc = True
+            else:
+                signed_out = looks_like_sign_in_error(str(hc_err or ""), "") or looks_like_sign_in_error(out, err)
+                blocked = keychain_blocked_over_ssh()
+                for x in (gem, cg):
+                    x["source"] = AGY_SOURCE_HC if hc_err is not None else AGY_SOURCE_DIRECT
+                    if signed_out and not (data or hc_err):
+                        x["logged_in"] = False
+                        x["notes"].append("agy deslogado: 'Please sign in to view account usage' (precisa login interativo do usuario)")
+                    elif signed_out and hc_err:
+                        x["logged_in"] = False
+                        msg = "agy ainda pede sign in no terminal GUI"
+                        if blocked:
+                            msg += "; keychain bloqueado no SSH (User interaction is not allowed)"
+                        if hc_err:
+                            msg += f" ({hc_err[:200]})"
+                        x["notes"].append(msg)
+                    else:
+                        x["notes"].append(f"falha ao ler agy usage (rc={code}; fallback: {hc_err})")
+                return {"agy_gemini": gem, "agy_claude_gpt": cg}
+        else:
+            for x in (gem, cg):
+                x["source"] = AGY_SOURCE_DIRECT
+                x["notes"].append(f"falha ao ler agy usage (rc={code})")
+            return {"agy_gemini": gem, "agy_claude_gpt": cg}
+    try:
+        apply_agy_data(data, gem, cg, source, via_hc=via_hc)
+    except Exception as e:
+        for x in (gem, cg):
+            x["source"] = source
+            x["notes"].append(f"json do agy inesperado ({type(e).__name__})")
+    return {"agy_gemini": gem, "agy_claude_gpt": cg}
+
+
+# ---------------------------------------------------------------- claude
+MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+
+
+def parse_reset(text):
+    """'Dec 5 at 1:10pm (America/Sao_Paulo)' | '1:10pm (America/Sao_Paulo)' | 'Dec 5, 2027 at 2pm (...)' -> ISO UTC"""
+    m = re.search(r"(?:(?P<mon>[A-Za-z]{3})[a-z]*\s+(?P<day>\d{1,2})(?:,\s*(?P<year>\d{4}))?\s+(?:at\s+)?)?"
+                  r"(?P<h>\d{1,2})(?::(?P<mi>\d{2}))?\s*(?P<ap>am|pm)\s*(?:\((?P<tz>[^)]+)\))?", text, re.I)
+    if not m:
+        return None
+    tz = timezone.utc
+    if m["tz"] and ZoneInfo:
+        try:
+            tz = ZoneInfo(m["tz"].strip())
+        except Exception:
+            pass
+    now_local = NOW.astimezone(tz)
+    h = int(m["h"]) % 12 + (12 if m["ap"].lower() == "pm" else 0)
+    mi = int(m["mi"] or 0)
+    if m["mon"]:
+        mon = MONTHS.get(m["mon"][:3].lower())
+        if not mon:
+            return None
+        year = int(m["year"]) if m["year"] else now_local.year
+        dt = datetime(year, mon, int(m["day"]), h, mi, tzinfo=tz)
+        if not m["year"] and dt < now_local - timedelta(days=2):
+            dt = dt.replace(year=year + 1)
+    else:
+        dt = now_local.replace(hour=h, minute=mi, second=0, microsecond=0)
+        if dt < now_local:
+            dt += timedelta(days=1)
+    return iso(dt)
+
+
+def claude_jsonl_proxy():
+    """Tokens consumidos nesta maquina (sinal auxiliar, NAO percentual)."""
+    seen = set()
+    acc = {"5h": {"input_plus_cache_creation": 0, "output": 0, "responses": 0},
+           "7d": {"input_plus_cache_creation": 0, "output": 0, "responses": 0}}
+    cut5, cut7 = NOW - timedelta(hours=5), NOW - timedelta(days=7)
+    files = glob.glob(os.path.join(HOME, ".claude/projects/*/*.jsonl"))
+    for f in files:
+        try:
+            if datetime.fromtimestamp(os.path.getmtime(f), timezone.utc) < cut7:
+                continue
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    if '"usage"' not in line or '"assistant"' not in line:
+                        continue
+                    try:
+                        d = json.loads(line)
+                    except Exception:
+                        continue
+                    msg = d.get("message") or {}
+                    u = msg.get("usage")
+                    ts = d.get("timestamp")
+                    if not u or not ts:
+                        continue
+                    key = (msg.get("id"), d.get("requestId"))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    t = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                    inp = (u.get("input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0)
+                    out = u.get("output_tokens") or 0
+                    for k, cut in (("5h", cut5), ("7d", cut7)):
+                        if t >= cut:
+                            acc[k]["input_plus_cache_creation"] += inp
+                            acc[k]["output"] += out
+                            acc[k]["responses"] += 1
+        except Exception:
+            continue
+    acc["scope"] = "somente esta maquina; ~/.claude/projects/*/*.jsonl; sinal auxiliar, nunca percentual"
+    return acc
+
+
+def read_claude(use_usage=True, proxy=True):
+    b = find_bin("claude")
+    c = bucket(family="anthropic", models="claude --model claude-opus-5-5|sonnet --effort high|medium|low|xhigh|max")
+    if not b:
+        return c
+    c["installed"] = True
+    code, out, _ = run([b, "auth", "status"], timeout=30)
+    try:
+        a = json.loads(out)
+        c["logged_in"] = bool(a.get("loggedIn"))
+        c["plan"] = a.get("subscriptionType")  # so o nome do plano; email/org nunca saem
+    except Exception:
+        c["notes"].append(f"claude auth status ilegivel (rc={code})")
+    if use_usage and c["logged_in"]:
+        # --no-session-persistence: nao grava transcript em ~/.claude/projects a cada leitura
+        code, out, _ = run([b, "-p", "/usage", "--output-format", "json", "--no-session-persistence"],
+                           timeout=90, cwd=tempfile.gettempdir())
+        c["source"] = 'claude -p "/usage" --output-format json --no-session-persistence (comando local, 0 tokens)'
+        try:
+            res = json.loads(out)
+            txt = res.get("result") or ""
+            if res.get("total_cost_usd"):
+                c["notes"].append(f"/usage custou {res['total_cost_usd']} USD (esperado 0)")
+            ms = re.search(r"Current session:\s*(\d+(?:\.\d+)?)%\s*used(?:\s*·\s*resets\s*([^\n]+))?", txt)
+            mw = re.search(r"Current week[^:]*:\s*(\d+(?:\.\d+)?)%\s*used(?:\s*·\s*resets\s*([^\n]+))?", txt)
+            if ms:
+                c["five_hour_remaining_pct"] = round(100 - float(ms.group(1)), 1)
+                c["reset_5h"] = parse_reset(ms.group(2) or "")
+            if mw:
+                c["weekly_remaining_pct"] = round(100 - float(mw.group(1)), 1)
+                c["reset_weekly"] = parse_reset(mw.group(2) or "")
+            c["verified"] = bool(ms or mw)
+            if not (ms or mw):
+                c["notes"].append("saida do /usage sem 'Current session/week' (formato mudou?)")
+            if re.search(r"Opus|Sonnet", txt) and re.search(r"Current week \((?!all)", txt):
+                c["notes"].append("ha limites semanais por modelo alem de 'all models'; nao parseados")
+        except Exception:
+            c["notes"].append(f'claude -p "/usage" ilegivel (rc={code})')
+    if proxy:
+        c["proxy_tokens"] = claude_jsonl_proxy()
+    return c
+
+
+# ---------------------------------------------------------------- outros
+def read_gemini_cli():
+    b = find_bin("gemini")
+    g = bucket(family="google", models="Gemini CLI (cota propria do Gemini CLI/Code Assist, separada do agy?)")
+    if not b:
+        return g
+    g["installed"] = True
+    g["source"] = "deteccao: ~/.gemini/settings.json (tipo de auth) + existencia de oauth_creds.json (conteudo NAO lido)"
+    try:
+        s = json.load(open(os.path.join(HOME, ".gemini/settings.json")))
+        auth = ((s.get("security") or {}).get("auth") or {}).get("selectedType") or s.get("selectedAuthType")
+        g["auth_type"] = auth
+    except Exception:
+        auth = None
+    g["auth_configured"] = bool(auth) and os.path.exists(os.path.join(HOME, ".gemini/oauth_creds.json"))
+    g["notes"].append("sem comando de uso nao interativo (/stats e interativo); logged_in nao confirmado no servidor")
+    return g
+
+
+def read_cursor():
+    b = find_bin("cursor-agent")
+    c = bucket(family="mixed", models="Cursor Agent (modelo Auto)")
+    if not b:
+        return c
+    c["installed"] = True
+    c["source"] = "deteccao do binario apenas"
+    c["notes"].append("`cursor-agent status` diz 'Logged in (unable to fetch user details)' e `about` diz 'Not logged in': "
+                      "login ambiguo; sem comando de uso. Nao consultado pelo script.")
+    return c
+
+
+# ---------------------------------------------------------------- roteamento
+# IDs verificados em 05/12/2026:
+#   agy models (via hc throwaway): slugs ja incluem o esforco
+#     gemini-4-neon-{low,medium,high,xhigh}
+#     gemini-4-hydrogen-{low,medium,high,xhigh}
+#     gemini-4-carbon-{low,medium,high}   (sem xhigh; reserva, MESMO balde Gemini)
+#     gemini-pro-orchestrator-neon | gemini-pro-orchestrator (Carbon) | gemini-pro-orchestrator-argon
+#     claude-opus-5-5-{low,medium,high} | claude-sonnet-5-5-{low,medium,high}
+#   agy --help: --model <slug> e --effort (low|medium|high|xhigh|max) para escolher
+#     a variante de reasoning. Combinar um slug SEM sufixo + --effort nao foi testado;
+#     o caminho verificado e passar o slug completo listado em `agy models`.
+#   claude --help: --model <alias ou nome> (aliases: opus, sonnet, fable) e
+#     --effort (low, medium, high, xhigh, max). Nome completo visto em
+#     settings.json e transcripts: claude-opus-5-5. O id completo do Sonnet
+#     no Claude Code nao apareceu nos transcripts locais; use o alias `sonnet`.
+AGY_NEON_HIGH = "gemini-4-neon-high"
+AGY_HYDROGEN_MEDIUM = "gemini-4-hydrogen-medium"
+AGY_CARBON_MEDIUM = "gemini-4-carbon-medium"
+AGY_OPUS_HIGH = "claude-opus-5-5-high"
+AGY_SONNET_MEDIUM = "claude-sonnet-5-5-medium"
+CLAUDE_OPUS = "claude-opus-5-5"
+CLAUDE_SONNET_ALIAS = "sonnet"
+
+
+def headroom(b):
+    vals = [v for v in (b["five_hour_remaining_pct"], b["weekly_remaining_pct"]) if v is not None]
+    return min(vals) if vals else None
+
+
+def _pick(candidates, buckets):
+    alive = [n for n in candidates if n]
+    if not alive:
+        return None
+    return max(alive, key=lambda n: (headroom(buckets[n]) or 0))
+
+
+def _strong_stage(bucket, role, reason):
+    """Spike e orquestrador: modelo forte com reasoning High."""
+    if bucket == "agy_gemini":
+        return {
+            "role": role, "bucket": bucket, "harness": "agy", "family": "google",
+            "model": AGY_NEON_HIGH, "effort": "high",
+            "launch": f"agy --model {AGY_NEON_HIGH}",
+            "reason": reason,
+        }
+    if bucket == "claude":
+        return {
+            "role": role, "bucket": bucket, "harness": "claude", "family": "anthropic",
+            "model": CLAUDE_OPUS, "effort": "high",
+            "launch": f"claude --model {CLAUDE_OPUS} --effort high",
+            "reason": reason + " (alias equivalente: claude --model opus --effort high)",
+        }
+    if bucket == "agy_claude_gpt":
+        return {
+            "role": role, "bucket": bucket, "harness": "agy", "family": "anthropic",
+            "model": AGY_OPUS_HIGH, "effort": "high",
+            "launch": f"agy --model {AGY_OPUS_HIGH}",
+            "reason": reason + " (Claude via agy: balde Google, nao a assinatura Anthropic)",
+        }
+    return None
+
+
+def _worker_stage(bucket, reason):
+    """Workers: modelo leve. Hydrogen (agy) ou Sonnet (Claude). Carbon e reserva do mesmo balde Gemini."""
+    if bucket == "agy_gemini":
+        return {
+            "role": "worker", "bucket": bucket, "harness": "agy", "family": "google",
+            "model": AGY_HYDROGEN_MEDIUM, "effort": "medium",
+            "launch": f"agy --model {AGY_HYDROGEN_MEDIUM}",
+            "reserve": {"model": AGY_CARBON_MEDIUM, "launch": f"agy --model {AGY_CARBON_MEDIUM}",
+                        "note": "mesmo balde Gemini; nao serve para escapar de quota"},
+            "reason": reason,
+        }
+    if bucket == "claude":
+        return {
+            "role": "worker", "bucket": bucket, "harness": "claude", "family": "anthropic",
+            "model": CLAUDE_SONNET_ALIAS, "effort": "medium",
+            "launch": f"claude --model {CLAUDE_SONNET_ALIAS} --effort medium",
+            "reason": reason + " (id completo do Sonnet no Claude Code nao foi visto nos transcripts; use o alias sonnet)",
+        }
+    if bucket == "agy_claude_gpt":
+        return {
+            "role": "worker", "bucket": bucket, "harness": "agy", "family": "anthropic",
+            "model": AGY_SONNET_MEDIUM, "effort": "medium",
+            "launch": f"agy --model {AGY_SONNET_MEDIUM}",
+            "reason": reason + " (Claude via agy: balde Google, nao a assinatura Anthropic)",
+        }
+    return None
+
+
+def route(buckets):
+    no_new, nothing, unknown, notes = [], [], [], []
+    for name, b in buckets.items():
+        if not b["installed"] or b["logged_in"] is False:
+            nothing.append(name)
+            continue
+        f5, fw = b["five_hour_remaining_pct"], b["weekly_remaining_pct"]
+        if f5 is None and fw is None:
+            unknown.append(name)
+            continue
+        if (f5 is not None and f5 < NOTHING_BELOW) or (fw is not None and fw < NOTHING_BELOW):
+            nothing.append(name)
+            no_new.append(name)
+            notes.append(f"{name}: <{NOTHING_BELOW:g}% -> nao recebe nada; agente ativo termina a tarefa e para")
+        elif (f5 is not None and f5 < NO_NEW_WORKERS_5H) or (fw is not None and fw < NO_NEW_WORKERS_WEEK):
+            no_new.append(name)
+            notes.append(f"{name}: 5h={f5}% semanal={fw}% -> sem workers novos (limiar 5h<{NO_NEW_WORKERS_5H:g}% ou semanal<{NO_NEW_WORKERS_WEEK:g}%)")
+        if (f5 is None) != (fw is None):
+            notes.append(f"{name}: uma das janelas e desconhecida; decisao baseada so na outra")
+
+    # Apenas buckets que fazem parte do desenho (claude, agy_*) entram no roteamento automatico;
+    # gemini_cli / cursor ficam como 'desconhecido' (permitidos com aviso, mas fora do default).
+    core = ["claude", "agy_gemini", "agy_claude_gpt"]
+    known_ok = [n for n in core if n in buckets and n not in nothing and n not in unknown]
+    workers_ok = sorted([n for n in known_ok if n not in no_new], key=lambda n: -headroom(buckets[n]))
+    # preferencia: workers no Gemini (Hydrogen) se o balde Gemini estiver livre
+    if "agy_gemini" in workers_ok:
+        workers_ok.remove("agy_gemini")
+        workers_ok.insert(0, "agy_gemini")
+    for n in unknown:
+        notes.append(f"{n}: uso DESCONHECIDO -> permitido com aviso (nao entra no default)")
+    if "claude" in unknown:
+        notes.append("claude: usar proxy_tokens (JSONL) so como sinal auxiliar, nunca como percentual")
+
+    # Spike e orquestrador: modelo forte (Neon High ou Opus High), o de mais folga.
+    # Opus High pode vir da assinatura Claude ou do balde Claude/GPT do agy.
+    strong_pref = [n for n in ("agy_gemini", "claude", "agy_claude_gpt") if n in known_ok]
+    strong_bucket = _pick(strong_pref, buckets)
+    if strong_bucket:
+        hr = headroom(buckets[strong_bucket])
+        strong_reason = f"modelo forte com reasoning High; maior folga entre os candidatos ({strong_bucket} min={hr}%)"
+    else:
+        strong_reason = "nenhum balde conhecido livre para spike/orquestrador"
+        notes.append(strong_reason)
+        if unknown:
+            strong_bucket = unknown[0] if unknown[0] in core else None
+    spike = _strong_stage(strong_bucket, "spike", strong_reason) if strong_bucket else None
+    orchestrator = _strong_stage(strong_bucket, "orchestrator", strong_reason) if strong_bucket else None
+
+    worker_bucket = workers_ok[0] if workers_ok else None
+    if not worker_bucket:
+        notes.append("nenhum balde conhecido livre para workers: rebaixar time (L->M->S) e avisar o usuario")
+        worker_bucket = next((n for n in unknown if n in core), None)
+        worker_reason = "fallback em balde de uso desconhecido (avisar o usuario)"
+    else:
+        worker_reason = f"worker leve; preferencia Hydrogen no Gemini, senao Sonnet ({worker_bucket})"
+    worker = _worker_stage(worker_bucket, worker_reason) if worker_bucket else None
+
+    worker_fam = worker["family"] if worker else None
+    cand = [n for n in known_ok + [u for u in unknown if u in core]
+            if buckets[n]["family"] != worker_fam and n not in nothing]
+    cand.sort(key=lambda n: -(headroom(buckets[n]) or 0))
+    # verifier e modelo forte da outra familia (Opus High ou Neon High)
+    verifier_bucket = cand[0] if cand else None
+    verifier = _strong_stage(verifier_bucket, "verifier",
+                             f"familia diferente da dos workers ({worker_fam})") if verifier_bucket else None
+    if not verifier:
+        notes.append(f"sem balde de familia diferente de '{worker_fam}' disponivel para o verificador")
+
+    if spike and worker and spike["bucket"] == worker["bucket"]:
+        notes.append("spike/orquestrador e workers no mesmo balde: cuidado com consumo concentrado")
+
+    notes.append("uma leitura de limites por rodada, compartilhada pelas subtarefas da rodada; releia antes da proxima rodada")
+    notes.append("se um provider estourar no meio da rodada, a tarefa passa para o outro (Claude <-> agy)")
+    notes.append(f"Carbon ({AGY_CARBON_MEDIUM}) e reserva do mesmo balde Gemini; nao muda a quota")
+
+    stages = {"spike": spike, "orchestrator": orchestrator, "worker": worker, "verifier": verifier}
+    # Campos antigos (planner/workers/verifier) ficam como apelido do bucket, para nao quebrar leitores.
+    return {
+        "stages": stages,
+        "planner": spike["bucket"] if spike else None,
+        "workers": [worker["bucket"]] if worker else [],
+        "verifier": verifier["bucket"] if verifier else None,
+        "no_new_workers": no_new,
+        "no_work_at_all": nothing,
+        "unknown": unknown,
+        "worker_candidates_ranked": workers_ok,
+        "thresholds": {"no_new_workers_5h_lt": NO_NEW_WORKERS_5H, "no_new_workers_weekly_lt": NO_NEW_WORKERS_WEEK,
+                       "nothing_lt": NOTHING_BELOW},
+        "catalog": {
+            "agy": {
+                "neon_high": AGY_NEON_HIGH,
+                "hydrogen_medium": AGY_HYDROGEN_MEDIUM,
+                "carbon_medium": AGY_CARBON_MEDIUM,
+                "opus_high": AGY_OPUS_HIGH,
+                "sonnet_medium": AGY_SONNET_MEDIUM,
+                "source": "agy models (05/12/2026, via hc throwaway)",
+            },
+            "claude": {
+                "opus": CLAUDE_OPUS,
+                "opus_alias": "opus",
+                "sonnet_alias": CLAUDE_SONNET_ALIAS,
+                "effort": ["low", "medium", "high", "xhigh", "max"],
+                "source": "claude --help; settings.json e transcripts com claude-opus-5-5",
+            },
+        },
+        "notes": notes,
+    }
+
+
+def main():
+    args = set(sys.argv[1:])
+    buckets = {"claude": read_claude(use_usage="--no-claude-usage" not in args, proxy="--no-proxy" not in args)}
+    buckets.update(read_agy())
+    buckets["gemini_cli"] = read_gemini_cli()
+    buckets["cursor_agent"] = read_cursor()
+    out = {"generated_at": iso(NOW), "host": os.uname().nodename, "providers": buckets, "route": route(buckets)}
+    print(json.dumps(out, ensure_ascii=False, indent=2 if "--pretty" in args else None))
+
+
+if __name__ == "__main__":
+    main()
