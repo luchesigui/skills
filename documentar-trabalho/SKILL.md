@@ -40,7 +40,7 @@ If a note kind is owned by another skill, follow that skill instead of inventing
 1. **Pre-task (context):** create or open the note in the right folder. Search the history (dailies, meetings, related notes, memory) for everything relevant and link it. Record the objective, constraints and open questions.
 2. **Plan:** write the approach, risks, alternatives that were actually considered, and a list of small, verifiable tasks, each with a done-when. A stronger reasoning agent can write this.
 3. **Execution:** lighter agents pick open tasks, update status as they complete, and link PRs, paths or other artifacts. One agent works one claimed item at a time.
-4. **Verification and close:** check the result for real (tests, files, a screen), write the outcome, leave an explicit next step, and tell the user.
+4. **Verification and close:** check the result for real (tests, files, a screen), write the outcome, leave an explicit next step, and tell the user. Separate what was verified locally from what still requires the user's device, account, or environment; do not label the whole task verified when only a fixture or simulation passed. For a spike with an external validation dependency, close the research phase and state the exact evidence that would reopen implementation; keep only that concrete validation as pending.
 
 For work with a visible workspace (a spike, a PR, a task), start the note with a short **Resume block** so the work can be paused and picked up again:
 
