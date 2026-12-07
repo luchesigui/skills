@@ -2,10 +2,13 @@
 
 A personal, shared library of agent skills. Each top-level folder is one skill (`<name>/SKILL.md` plus optional scripts, templates and references). Skills are meant to be generic: anything specific to a person, company or machine is created by the skill's own setup in a gitignored `local/` folder and is never committed.
 
+New agents start with the `onboarding` skill: it checks the current setup, configures only what is missing, and otherwise just loads what the task needs.
+
 ## Skills
 
 | Skill | What it does |
 |---|---|
+| [`onboarding`](onboarding/) | Entry point for any agent: checks the current setup, configures only what is missing, and otherwise just loads what the task needs. |
 | [`review-pr`](review-pr/) | Evidence-based GitHub pull request review with parallel specialist agents, deterministic gating and your own voice. |
 | [`documentar-trabalho`](documentar-trabalho/) | Decides how much to write down about a piece of work and updates the right note in your notes vault. |
 | [`gerenciar-skills`](gerenciar-skills/) | Manages this library: list skills, check sync status, add or update a skill, push, resolve conflicts. |
@@ -27,7 +30,7 @@ The folder name equals the `name` in the SKILL.md frontmatter.
 
 ## Install
 
-Clone once per machine, then link each skill into the harnesses you use. Link skill by skill, never the whole directory: the harness folders also hold skills managed by other tools.
+Clone once per machine, then link each skill into the harnesses you use. After linking, run the `onboarding` skill so the agent can finish its own setup. Link skill by skill, never the whole directory: the harness folders also hold skills managed by other tools.
 
 ```bash
 git clone git@github.com:luchesigui/skills.git ~/Projects/skills   # or https://github.com/luchesigui/skills.git
