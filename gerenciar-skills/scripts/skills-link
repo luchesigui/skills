@@ -17,7 +17,7 @@ while [ $# -gt 0 ]; do
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac; shift
 done
-[ ${#TARGETS[@]} -eq 0 ] && TARGETS=("$HOME/.claude/skills" "$HOME/.agents/skills" "$HOME/.gemini/config/skills")
+[ ${#TARGETS[@]} -eq 0 ] && TARGETS=("$HOME/.claude/skills" "$HOME/.agents/skills" "$HOME/.gemini/skills")
 for t in "${TARGETS[@]}"; do
   [ -d "$t" ] || { echo "skip (missing dir): $t"; continue; }
   for d in "$REPO"/*/; do

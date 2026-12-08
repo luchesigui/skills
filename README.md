@@ -39,7 +39,7 @@ git clone git@github.com:luchesigui/skills.git ~/Projects/skills   # or https://
 ~/Projects/skills/gerenciar-skills/scripts/skills-link             # links every skill into the default harness folders
 ```
 
-Default targets: `~/.claude/skills`, `~/.agents/skills` (Codex and others), `~/.gemini/config/skills` (Antigravity). Pass `--target <dir>` to choose others. An existing real folder with the same name is never replaced; the script reports it.
+Default targets: `~/.claude/skills`, `~/.agents/skills` (Codex and others), `~/.gemini/skills` (Antigravity). Pass `--target <dir>` to choose others. An existing real folder with the same name is never replaced; the script reports it.
 
 If a skill ships slash commands in `commands/`, `skills-link` also links `*.md` into `~/.claude/commands/` (Claude Code) and `*.toml` into `~/.gemini/commands/` (Gemini CLI / agy). It creates those directories when the parent harness folder already exists. You can also link one by hand:
 

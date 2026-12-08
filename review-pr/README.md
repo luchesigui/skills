@@ -91,7 +91,7 @@ git clone https://github.com/luchesigui/skills.git ~/Projects/skills
 
 ln -s ~/Projects/skills/review-pr ~/.claude/skills/review-pr
 ln -s ~/Projects/skills/review-pr ~/.agents/skills/review-pr            # Codex
-ln -s ~/Projects/skills/review-pr ~/.gemini/config/skills/review-pr     # Antigravity
+ln -s ~/Projects/skills/review-pr ~/.gemini/skills/review-pr            # Antigravity
 ```
 
 All harnesses then share the same skill and the same `local/` state (`~/Projects/skills/review-pr/local/`, gitignored).

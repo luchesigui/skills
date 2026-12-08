@@ -14,7 +14,7 @@ git fetch --quiet origin 2>/dev/null || echo "fetch: failed (network or credenti
 echo "branch: $(git rev-parse --abbrev-ref HEAD) $(git status -sb | head -1 | sed 's/^## //')"
 if [ -d .git/rebase-merge ] || [ -d .git/rebase-apply ]; then echo "STATE:  rebase in progress"; fi
 dirty=$(git status --porcelain | wc -l | tr -d ' '); echo "dirty:  $dirty file(s)"
-for t in "$HOME/.claude/skills" "$HOME/.agents/skills" "$HOME/.gemini/config/skills"; do
+for t in "$HOME/.claude/skills" "$HOME/.agents/skills" "$HOME/.gemini/skills"; do
   [ -d "$t" ] || continue
   for d in */; do n=${d%/}; [ -f "$n/SKILL.md" ] || continue
     [ -L "$t/$n" ] || echo "not linked: $t/$n"

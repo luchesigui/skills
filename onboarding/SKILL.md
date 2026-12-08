@@ -53,7 +53,7 @@ Build a checklist. Change nothing yet.
 
 - **(a) Harness and rules file.** Does the file exist? Does it already contain the workflow summary from `templates/rules-block.md`, or a clear pointer to this skill?
 - **(b) Skills library.** Find the clone with the same search order as `gerenciar-skills` (env `SKILLS_REPO`; the parent of `<SKILL_DIR>` after resolving symlinks; `~/Projects/skills`; `~/Dev/skills`; `/home/box/agent-data/skills-repo`). Confirm `git -C <dir> remote get-url origin` ends in `luchesigui/skills.git`.
-- **(c) Linked skills.** Which library skills are already linked into this harness (`~/.claude/skills`, `~/.agents/skills`, `~/.gemini/config/skills`, or a `--target` from local config)?
+- **(c) Linked skills.** Which library skills are already linked into this harness (`~/.claude/skills`, `~/.agents/skills`, `~/.gemini/skills`, or a `--target` from local config)?
 - **(d) This skill's local config.** Is `<SKILL_DIR>/local/config.md` present and readable?
 - **(e) Related skill config.** If `documentar-trabalho` or `herdr-workspaces` will be used, do they have their own `local/` config?
 - **(f) Usage preflight.** Is `ai-usage` available on the coding host (`herdr-workspaces/scripts/ai-usage`, optionally on `PATH`)?
@@ -77,7 +77,7 @@ Skip any item that already looks correct.
 
 ## 4. Shared skills library
 
-The public repo `luchesigui/skills` is the shared library. One clone per machine; find it as in section 2(b), or follow `gerenciar-skills`. Link skill by skill, never the whole folder. Default targets: `~/.claude/skills`, `~/.agents/skills` (Codex and others), `~/.gemini/config/skills`. Person or machine specific data lives in each skill's gitignored `local/`. A weekly job on Thursday 10:00 America/Sao_Paulo runs `skills-sync` (`git pull --rebase`); it stops if there is a conflict. The repo is public and generic: no client work, no private hosts, no person specific paths.
+The public repo `luchesigui/skills` is the shared library. One clone per machine; find it as in section 2(b), or follow `gerenciar-skills`. Link skill by skill, never the whole folder. Default targets: `~/.claude/skills`, `~/.agents/skills` (Codex and others), `~/.gemini/skills`. Person or machine specific data lives in each skill's gitignored `local/`. A weekly job on Thursday 10:00 America/Sao_Paulo runs `skills-sync` (`git pull --rebase`); it stops if there is a conflict. The repo is public and generic: no client work, no private hosts, no person specific paths.
 
 Current library skills you should know:
 
