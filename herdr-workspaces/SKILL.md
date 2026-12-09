@@ -188,6 +188,14 @@ hc read --lines 400 tXX
 - Forbidden without the user's explicit OK: posting to GitHub, committing in someone else's repo, pushing, deploying, and deleting data. Respect each project's remote rules.
 - Verify the result for real (read files, run tests) before you report.
 
+### Close finished worker and verifier tabs
+
+The orchestrator closes only the worker and verifier tabs it opened for this workspace. Close each when its assignment is finished, the result and evidence are recorded in the context note, and that session is no longer needed for fixes or re-verification. Check again at handoff for any finished tabs left open.
+
+1. Match the workspace, tab and terminal IDs using `herdr-app ls` and `hc get <terminal> --json`. Immediately before closing, confirm the agent is not working and inspect the current composer with `hc read --lines 400 <terminal>`. `idle` or `done` alone does not rule out a human draft. If ownership, activity or the composer is unclear, leave the tab open and report why.
+2. Run `hc kill <terminal>` on the coding host for that worker or verifier only. Refresh `herdr-app ls` and check that the tab is gone and the interactive orchestrator session is still live. If the tab remains, report it; do not close the whole workspace to remove it.
+3. Keep the workspace, the `Orchestrator` tab, any active fallback orchestrator, user-opened tabs and unrelated tabs open. Leave the explicit `/close-workspace` flow separate from worker cleanup.
+
 ## 8. Report to the user
 Lead with the result, what was verified, and what's left. Give the note path and the exact workspace and tab (normally `<space name> → Orchestrator`) where the user can ask follow-up questions directly. Before reporting the session is still available, check the tab and terminal. Do not close them after sending the summary.
 
