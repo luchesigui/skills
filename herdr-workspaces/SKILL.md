@@ -9,7 +9,7 @@ description: >-
 ---
 # Herdr workspaces (one space per context)
 
-Each substantial piece of work (a spike, a task, a PR, a project) lives in its own Herdr space. The user can watch the reasoning, comment, open tabs and take over. The bot delegates research and questions to the coding harnesses in those tabs and comes back with the final answer. Combine this with `documentar-trabalho`: progress goes in the context note, which is the source of truth. The space is only a disposable view.
+Each substantial piece of work (a spike, a task, a PR, a project) lives in its own Herdr space. The first tab, `Orchestrator`, is the user's main entry point. It coordinates work in separate tabs, consolidates results in the context note (`documentar-trabalho`), and stays open so the user can ask follow-up questions in the same session. The note is the durable source of truth; the live session preserves the conversation.
 
 The trigger is the work itself: "spike", "task", "PR" or "project" open a space. Requests such as "what do you think" or "let's plan" stay in the chat.
 
@@ -41,7 +41,7 @@ Per-agent naming overrides live in the config, for example a work-board pattern 
 Fixed spaces listed in the config (for example a long-lived app space) are never duplicated or changed unless the user asks. Context folders follow the patterns in the config, in kebab-case (for example `<work_root>/spikes/spike-<tema>`).
 
 ## 3. Open, pause, resume and close
-The context note is the source of truth. Closing the space loses nothing if the note is up to date. This skill owns the space lifecycle; `documentar-trabalho` owns how and where the note is written. Progress always goes in that one note.
+This skill owns the space lifecycle; `documentar-trabalho` owns how and where the note is written. Progress always goes in that one note.
 
 Every context note (PR, TASK, SPIKE, PROJ) starts with a short **Resume block** so the work can be paused and picked up again. If `documentar-trabalho` is in use, follow its block and keep these fields in sync:
 
@@ -51,29 +51,29 @@ Every context note (PR, TASK, SPIKE, PROJ) starts with a short **Resume block** 
 - Where we stopped: <1 to 3 lines>
 - Waiting on: <who or what, or "nothing">
 - Next step: <exact, concrete action>
-- Workspace and tabs: <space name; tabs and folders>
-- Sessions: <agent session ids, if any>
+- Workspace and tabs: <space name; Orchestrator tab and folder; worker tabs if relevant>
+- Sessions: <Orchestrator session id if available; other relevant session ids>
 - Auto-execute after spike: false
 - Updated: <dd/mm/yyyy hh:mm>
 ```
 
 Translate the labels if the vault is in another language.
 
-**Open:** on the herdr-app host, run `herdr-app ls` and `herdr-app status`. If the space already exists, resume in it. Otherwise create it, look up the context note (in the vault or in the project's notes) and create one if it is missing.
+**Open:** on the herdr-app host, run `herdr-app ls` and `herdr-app status`. If the space already exists, reuse its live orchestrator instead of starting a duplicate. Otherwise look up or create the context note and create the space with `Orchestrator` as its first tab. Start an interactive session using the applicable `ai-usage` route before delegating. Give it the context note and the workspace scope, and record the tab and session ID when available.
 
-**Pause** ("we're stopping for now", or a PR waiting on approval or on the author):
+**Pause or hand off** (including when work is complete or waiting on someone):
 1. Ask the agent in the space to update the Resume block with the real state and the next step. Check the note.
 2. Commit the note locally (no push) when the vault is versioned.
-3. Close the space with `space.close`. The terminals die; the note stays.
-4. Do not keep idle spaces open.
+3. Leave the workspace, the `Orchestrator` tab and its interactive session open, even when idle. Don't kill, exit or replace that session as part of cleanup. A final report, a pause, or `State: done` is not permission to close.
+4. Tell the user where to talk directly to the orchestrator. Let the user decide when to close the workspace.
 
 **Resume** ("go back to PR 1234"):
 1. Read the Resume block of the note.
-2. Recreate the space with the same name, the same tabs and the same folders.
-3. Start the coding agent. If the note has a session id and that session still exists, use the agent's resume flag (for example `claude --resume <id>`); otherwise start clean.
+2. Reuse the live `Orchestrator` session if available. If the workspace was closed, recreate it with the same name and `Orchestrator` tab in the recorded folder. Recreate worker tabs only as needed.
+3. If the live session is gone, resume its recorded session when supported (for example `claude --resume <id>`); otherwise start clean from the note. Do not overwrite a human draft.
 4. Tell the agent to read the note and continue from the next step. Confirm with the user before acting if the external state has changed (new comments, a new commit from the author).
 
-**Close for good:** only with the user's OK. The `/close-workspace ... done` command counts as that OK. Mark `State: done` in the note, commit locally if the vault is versioned, and close the space.
+**Close:** only when the user explicitly requests it. `/close-workspace` closes the workspace without marking the work done; `/close-workspace ... done` also marks the work done. Both use the close flow below.
 
 ### Close with the `/close-workspace` command
 
@@ -140,7 +140,7 @@ agy `models` slugs already include the effort (`gemini-4-neon-high`, and so on).
 On Task notes, use a flat `depends_on` field (in a Portuguese vault: `depende_de`): a list of relative paths to the other Task notes this one depends on. A task enters the round when its status is not done and every dependency is done (or the list is empty). If the vault has a task lister, use it for the open set; the orchestrator still reads the frontmatter for the dependency field, which the lister may not print yet.
 
 ### Fallback when a provider runs out
-- If the agent reports a limit (read the screen: "limit", "quota", "rate") or the bucket falls below the threshold: do not restart the same harness. Save state in the note (Resume block), open a tab on the other harness (Claude <-> agy) in the same folder, and pass a briefing with where you stopped. If no provider has headroom, stop, report the reset times (`reset_5h`, `reset_weekly`) and leave the space open.
+- If the agent reports a limit (read the screen: "limit", "quota", "rate") or the bucket falls below the threshold: do not restart the same harness. Save state in the note (Resume block), open a tab on the other harness (Claude <-> agy) in the same folder, and pass a briefing with where you stopped. Keep the original `Orchestrator` session open; if follow-ups need to move to the fallback tab, name that tab in the note and report. If no provider has headroom, stop, report the reset times (`reset_5h`, `reset_weekly`) and leave the space open.
 - A quota reset does not resume work by itself: schedule a new reading at the reset time.
 - Never type into a composer that has a draft; open a new tab.
 
@@ -149,7 +149,7 @@ Replace placeholders with values from the config.
 
 ```
 # On the herdr-app host: create a space without stealing focus
-herdr-app do space.new --name "SPIKE - Topic" --tab "Claude" --folder "<folder>" --machine <core-machine> --focus false
+herdr-app do space.new --name "SPIKE - Topic" --tab "Orchestrator" --folder "<folder>" --machine <core-machine> --focus false
 # On the herdr-app host: new tab
 herdr-app do tab.new --name agy --space "<space-id>" --folder "<folder>" --focus false
 # On the herdr-app host: rename or close
@@ -183,13 +183,13 @@ hc read --lines 400 tXX
 
 ## 7. Delegate
 - Before starting an agent, run the preflight (`ai-usage`) and use the `launch` command from `route.stages` for the current stage.
-- Claude in one tab for code, review and investigation; agy in another for design or a second opinion. Extra tabs only when they earn their place. The user may also open their own.
+- Keep the `Orchestrator` tab interactive. Use separate tabs for delegated workers and verification. Extra tabs only when they earn their place. The user may also open their own.
 - Write a briefing as a file in the context folder and tell the agent to read it. The briefing has a summary, findings, where you stopped, the note path, the request, and what is forbidden.
 - Forbidden without the user's explicit OK: posting to GitHub, committing in someone else's repo, pushing, deploying, and deleting data. Respect each project's remote rules.
 - Verify the result for real (read files, run tests) before you report.
 
 ## 8. Report to the user
-Final answer first. Then the space name, what each agent finished, and the path of the note. The user can enter the space if they want to go deeper.
+Lead with the result, what was verified, and what's left. Give the note path and the exact workspace and tab (normally `<space name> → Orchestrator`) where the user can ask follow-up questions directly. Before reporting the session is still available, check the tab and terminal. Do not close them after sending the summary.
 
 ## 9. Setup (first use, or when the user asks to reconfigure)
 Keep it conversational. Ask concise questions, show detected defaults, then write `<SKILL_DIR>/local/config.md` using [templates/config.example.md](templates/config.example.md) as the shape.
@@ -202,7 +202,7 @@ Keep it conversational. Ask concise questions, show detected defaults, then writ
 7. Create `local/` if it is missing. It is gitignored (`*/local/` in the library root). Do not put secrets in it.
 
 ## 10. Rules
-- Close a space for good only with the user's OK. The `/close-workspace` command counts as that OK.
+- Keep the workspace and its live `Orchestrator` open after handoff. Only an explicit user request, including `/close-workspace`, authorizes closing them.
 - No secrets, passwords or tokens in this skill, in `local/config.md` or in briefings.
 - The next step must stay explicit in the note and in the reply.
 - When in doubt, ask.
