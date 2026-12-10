@@ -68,12 +68,16 @@ Relay by status:
 
 **Pause:** ask the orchestrator to update the Resume block, check it, and commit the note locally if the vault is versioned. Leave the space and the `Orchestrator` session open. A pause, a final report or `State: done` is not permission to close.
 
-**Close** only on an explicit request. `/close-workspace [space-name] [done]` is that request; do not ask again.
-1. With no name, close the current space; if that is ambiguous, ask. Never close a fixed space unless the command names it.
-2. Update the Resume block: `on hold` by default (or `waiting on ...` when true); `done` with the `done` argument. Verify it and commit the note locally (never push the notes repo unless its rules allow).
-3. Stop the agents in the space's tabs cleanly. Never type into a composer that has text: if one has a human draft, stop, report and leave the space open.
-4. `herdr-app do space.close --id "<space-id>" --confirmed true` on the herdr-app host.
-5. Report the note path, the note commit and what was closed.
+**Close** only on an explicit request. `/close-workspace [space-name] [done]` is that request; run it end to end with no questions: no second confirmation and no "how do you want to finish?" options.
+1. **Find the space.** With a name, close that space. With no name, the command is running inside the space to close: find your own terminal, then read `herdr-app status` (focused space and agent terminal) and `hc get <own-terminal> --json` (`labels.herdr.space` / `labels.herdr.tab`), and match them against `herdr-app ls`. Do not ask which space; ask only if the space still cannot be identified. Never close a fixed space unless the command names it.
+2. **Consolidate.** Check that the space's work is in its context note. If anything is missing, write it in yourself: the Resume block with the real state and the exact next step, plus decisions, findings and links. Set `on hold` by default (or `waiting on ...` when true); `done` with the `done` argument. Verify the note and commit it locally (never push the notes repo unless its rules allow).
+3. **Close the other tabs.** In every other tab of the space, end the agent with `hc kill <terminal>` on the coding host, after `hc read --lines 400 <terminal>` shows its composer is empty. Do not send `/quit` with `hc send`: from another agent's terminal hc wraps it as `<hc from=...>`, and the agent takes it as a prompt. Never kill a terminal whose composer has a human draft; report it and leave that tab open. If a tab is left open for a draft, stop here and leave the space open too.
+4. **Report first.** Write the report now: the note path, the note commit (or "vault not versioned"), what was closed and the log path of step 5. The session ends with the space, so the report must go out before the detached close starts.
+5. **Close the space and your own terminal last**, from a detached process that outlives the session, logging to a file:
+   ```bash
+   setsid nohup bash -c 'sleep 3; herdr-app do space.close --id "<space-id>" --confirmed true; sleep 3; hc kill <own-terminal>; hc ls' >"<log>" 2>&1 &
+   ```
+   The final `hc kill` makes sure no terminal survives with `keep: true`. If `setsid` is not installed (macOS), start the same `nohup bash -c '...'` in a new session with Python: `nohup python3 -c 'import os,sys; os.setsid(); os.execvp("bash", ["bash","-c", sys.argv[1]])' '<same script>' >"<log>" 2>&1 &`. When the closer runs outside the space (a gateway), omit `hc kill <own-terminal>`.
 
 The command files live in `commands/` and are linked by `gerenciar-skills/scripts/skills-link`.
 
