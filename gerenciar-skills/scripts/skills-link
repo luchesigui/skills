@@ -3,21 +3,40 @@
 # Also links optional slash commands from each skill's commands/ folder:
 #   *.md   -> ~/.claude/commands/   (Claude Code)
 #   *.toml -> ~/.gemini/commands/   (Gemini CLI / agy)
-# Usage: skills-link [--dry-run] [--target DIR]...
+# Usage: skills-link [--dry-run] [--prune] [--target DIR]...
+# --prune also removes broken links that point into the library (renamed or deleted skills/commands).
 # Never replaces a real folder or a link that points somewhere else; it reports them.
 # --target only changes skill destinations; command links always use the paths above.
 set -u
 REPO="${SKILLS_REPO:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}"
-DRY=0; TARGETS=()
+DRY=0; PRUNE=0; TARGETS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY=1 ;;
+    --prune) PRUNE=1 ;;
     --target) shift; TARGETS+=("$1") ;;
-    -h|--help) sed -n 2,5p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,7p "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac; shift
 done
 [ ${#TARGETS[@]} -eq 0 ] && TARGETS=("$HOME/.claude/skills" "$HOME/.agents/skills" "$HOME/.gemini/skills")
+REPO_REAL="$(readlink -f "$REPO")"
+
+# Broken links whose recorded target is inside the library (a skill or command was renamed or removed).
+prune_dir() {
+  local dir="$1" l raw
+  [ -d "$dir" ] || return
+  for l in "$dir"/*; do
+    [ -L "$l" ] && [ ! -e "$l" ] || continue
+    raw="$(readlink "$l")"
+    case "$raw" in "$REPO"/*|"$REPO_REAL"/*) ;; *) continue ;; esac
+    if [ $DRY -eq 1 ]; then echo "would prune $l -> $raw"; else rm "$l" && echo "pruned  $l -> $raw"; fi
+  done
+}
+if [ $PRUNE -eq 1 ]; then
+  for t in "${TARGETS[@]}"; do prune_dir "$t"; done
+  prune_dir "$HOME/.claude/commands"; prune_dir "$HOME/.gemini/commands"
+fi
 for t in "${TARGETS[@]}"; do
   [ -d "$t" ] || { echo "skip (missing dir): $t"; continue; }
   for d in "$REPO"/*/; do

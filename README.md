@@ -2,17 +2,29 @@
 
 A personal, shared library of agent skills. Each top-level folder is one skill (`<name>/SKILL.md` plus optional scripts, templates and references). Skills are meant to be generic: anything specific to a person, company or machine is created by the skill's own setup in a gitignored `local/` folder and is never committed.
 
-New agents start with the `onboarding` skill: it checks the current setup, configures only what is missing, and otherwise just loads what the task needs.
+A new gateway or harness runs the `onboarding` skill once; after that the short rules block and the linked skills carry the workflow.
+
+## Flow
+
+```text
+gateway (Hermes, Grokbot, Raycast, ...)   herdr-gateway: opens a Herdr space, starts the orchestrator ai-usage picks
+  -> Orchestrator tab (strong model)      herdr-orchestrator: spike -> human gate -> rounds of microtasks -> verifier
+       -> worker tabs (light models)      only their briefing; report back; tab closed when accepted
+  <- result.md                            gateway reads it (await-result) and relays it to the user
+documentar-trabalho                       the context note is the durable record for all of them
+```
 
 ## Skills
 
 | Skill | What it does |
 |---|---|
-| [`onboarding`](onboarding/) | Entry point for any agent: checks the current setup, configures only what is missing, and otherwise just loads what the task needs. |
+| [`onboarding`](onboarding/) | One-time setup of a new gateway or harness: rules block, skill links, local config, reach to the coding host. |
 | [`review-pr`](review-pr/) | Evidence-based GitHub pull request review with parallel specialist agents, deterministic gating and your own voice. |
 | [`documentar-trabalho`](documentar-trabalho/) | Decides how much to write down about a piece of work and updates the right note in your notes vault. |
 | [`gerenciar-skills`](gerenciar-skills/) | Manages this library: list skills, check sync status, add or update a skill, push, resolve conflicts. |
-| [`herdr-workspaces`](herdr-workspaces/) | One Herdr space per context (spike, task, PR or project), with coding agents in tabs and progress in the context note. `/close-workspace` pauses or finishes a space. |
+| [`herdr-gateway`](herdr-gateway/) | For gateways: open or resume a Herdr space per context, start the orchestrator, bring `result.md` back to the user. `/close-workspace` pauses or finishes a space. |
+| [`herdr-orchestrator`](herdr-orchestrator/) | For the orchestrator inside a space: plan, split into microtasks for light models, delegate in rounds, verify with another model family, close finished tabs, write the result. |
+| [`ai-usage`](ai-usage/) | Remaining quota per subscription (Claude, agy, Codex) and the harness/model to launch for each stage. |
 
 ## Layout
 
@@ -45,8 +57,8 @@ If a skill ships slash commands in `commands/`, `skills-link` also links `*.md` 
 
 ```bash
 mkdir -p ~/.claude/commands ~/.gemini/commands
-ln -s ~/Projects/skills/herdr-workspaces/commands/close-workspace.md ~/.claude/commands/close-workspace.md
-ln -s ~/Projects/skills/herdr-workspaces/commands/close-workspace.toml ~/.gemini/commands/close-workspace.toml
+ln -s ~/Projects/skills/herdr-gateway/commands/close-workspace.md ~/.claude/commands/close-workspace.md
+ln -s ~/Projects/skills/herdr-gateway/commands/close-workspace.toml ~/.gemini/commands/close-workspace.toml
 ```
 
 Then run each skill's setup the first time you use it (for example `/review-pr setup`). That writes the skill's `local/` folder.
@@ -56,7 +68,7 @@ Then run each skill's setup the first time you use it (for example `/review-pr s
 - Pull often: `git pull --rebase` (the `gerenciar-skills` skill and `scripts/skills-status` show where you stand).
 - Push when you change a skill. Commit only skill files; `*/local/` is ignored on purpose.
 - On conflict, stop and resolve it deliberately (see `gerenciar-skills`). Never force-push.
-- `gerenciar-skills/scripts/skills-sync` does one sync: `git pull --rebase --autostash origin main`, then links new skills. On conflict it aborts the rebase, logs and notifies; it never commits, pushes or resolves anything. `--dry-run` shows what it would pull. Log: `~/.local/state/skills-sync.log`.
+- `gerenciar-skills/scripts/skills-sync` does one sync: `git pull --rebase --autostash origin main`, then links new skills and removes broken links left by renamed skills (`skills-link --prune`). On conflict it aborts the rebase, logs and notifies; it never commits, pushes or resolves anything. `--dry-run` shows what it would pull. Log: `~/.local/state/skills-sync.log`.
 - `gerenciar-skills/scripts/skills-install-job` schedules `skills-sync` weekly, Thursday 10:00 America/Sao_Paulo (machine local time): a launchd agent on macOS, a systemd user timer on Linux/WSL, or a crontab line when systemd is not available. Run it with `--dry-run` first; `--uninstall` removes the job.
 
 ## Adding a skill

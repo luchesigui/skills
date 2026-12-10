@@ -10,6 +10,10 @@ Fontes (todas nao interativas, nenhuma le credenciais):
   - claude: `claude auth status` (so loggedIn/plano) e `claude -p "/usage" --output-format json`
             (comando local: 0 tokens, custo 0) -> "Current session: X% used", "Current week: Y% used"
             proxy auxiliar: soma de message.usage em ~/.claude/projects/*/*.jsonl (tokens, nunca %)
+  - codex:  `codex login status` (so logado/nao) e o ultimo snapshot `rate_limits` gravado
+            pelo proprio Codex nos rollouts (~/.codex/sessions/**/rollout-*.jsonl). O snapshot
+            e tao recente quanto a ultima sessao do Codex: uso feito em outro lugar (ChatGPT,
+            Raycast) depois dele nao aparece. Janela ja resetada -> 100%.
   - gemini CLI, cursor-agent: so deteccao; sem comando de uso nao interativo conhecido.
 
 Uso: ai-usage [--no-claude-usage] [--no-proxy] [--pretty]
@@ -362,6 +366,117 @@ def read_cursor():
     return c
 
 
+# ---------------------------------------------------------------- codex
+CODEX_STALE_MIN = 30  # snapshot mais velho que isso vira verified=False
+
+
+def codex_home():
+    return os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
+
+
+def codex_config_model():
+    """Modelo padrao do ~/.codex/config.toml (linha `model = "..."` no topo). Nao le credenciais."""
+    try:
+        with open(os.path.join(codex_home(), "config.toml"), encoding="utf-8") as fh:
+            for line in fh:
+                s = line.strip()
+                if s.startswith("["):
+                    break  # so o bloco raiz
+                m = re.match(r'model\s*=\s*"([^"]+)"', s)
+                if m:
+                    return m.group(1)
+    except Exception:
+        pass
+    return None
+
+
+def _codex_window(raw, record_ts):
+    """raw: {used_percent, window_minutes, resets_at (epoch) | resets_in_seconds}. -> (remaining, reset_iso, minutes)"""
+    if not isinstance(raw, dict) or raw.get("used_percent") is None:
+        return None, None, None
+    used = float(raw["used_percent"])
+    reset = None
+    if raw.get("resets_at") is not None:
+        reset = datetime.fromtimestamp(float(raw["resets_at"]), timezone.utc)
+    elif raw.get("resets_in_seconds") is not None and record_ts:
+        reset = record_ts + timedelta(seconds=float(raw["resets_in_seconds"]))
+    if reset and reset <= NOW:
+        return 100.0, None, raw.get("window_minutes")  # janela ja resetou desde o snapshot
+    return round(100 - used, 1), iso(reset), raw.get("window_minutes")
+
+
+def codex_latest_rate_limits(max_files=40):
+    files = glob.glob(os.path.join(codex_home(), "sessions", "**", "rollout-*.jsonl"), recursive=True)
+    files.sort(key=lambda f: os.path.getmtime(f), reverse=True)
+    for f in files[:max_files]:
+        last = None
+        try:
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    if '"rate_limits"' not in line:
+                        continue
+                    try:
+                        d = json.loads(line)
+                    except Exception:
+                        continue
+                    p = d.get("payload") or d.get("msg") or d
+                    rl = p.get("rate_limits") if isinstance(p, dict) else None
+                    if isinstance(rl, dict) and (rl.get("primary") or rl.get("secondary")):
+                        last = (d.get("timestamp"), rl)
+        except Exception:
+            continue
+        if last:
+            ts = None
+            try:
+                ts = datetime.fromisoformat(last[0].replace("Z", "+00:00")) if last[0] else None
+            except Exception:
+                pass
+            if ts is None:
+                ts = datetime.fromtimestamp(os.path.getmtime(f), timezone.utc)
+            return ts, last[1]
+    return None, None
+
+
+def read_codex():
+    b = find_bin("codex")
+    model = codex_config_model()
+    c = bucket(family="openai", models=f"codex (modelo do config.toml: {model or 'padrao do CLI'}) -c model_reasoning_effort=...")
+    c["default_model"] = model
+    if not b:
+        return c
+    c["installed"] = True
+    code, out, err = run([b, "login", "status"], timeout=20)
+    blob = f"{out or ''} {err or ''}".lower()
+    if "not logged in" in blob:
+        c["logged_in"] = False
+    elif "logged in" in blob:
+        c["logged_in"] = True
+        c["auth"] = "chatgpt" if "chatgpt" in blob else ("api_key" if "api key" in blob else None)
+    else:
+        c["notes"].append(f"codex login status ilegivel (rc={code})")
+    ts, rl = codex_latest_rate_limits()
+    if not rl:
+        c["notes"].append("nenhum snapshot rate_limits nos rollouts do Codex (abra uma sessao do Codex uma vez)")
+        return c
+    c["source"] = "snapshot rate_limits em ~/.codex/sessions/**/rollout-*.jsonl (gravado pelo Codex, 0 tokens)"
+    c["snapshot_at"] = iso(ts)
+    for key in ("primary", "secondary"):
+        rem, reset, minutes = _codex_window(rl.get(key), ts)
+        if rem is None:
+            continue
+        # janela curta = 5h, janela longa = semanal; sem window_minutes, primary=5h e secondary=semanal
+        weekly = (minutes or 0) > 24 * 60 if minutes else key == "secondary"
+        if weekly:
+            c["weekly_remaining_pct"], c["reset_weekly"] = rem, reset
+        else:
+            c["five_hour_remaining_pct"], c["reset_5h"] = rem, reset
+    age_min = (NOW - ts).total_seconds() / 60
+    c["verified"] = age_min <= CODEX_STALE_MIN
+    if not c["verified"]:
+        c["notes"].append(f"snapshot de {int(age_min)} min atras: o restante real pode ser MENOR (uso no ChatGPT/Raycast nao aparece)")
+    return c
+
+
 # ---------------------------------------------------------------- roteamento
 # IDs verificados em 05/12/2026:
 #   agy models (via hc throwaway): slugs ja incluem o esforco
@@ -421,7 +536,25 @@ def _strong_stage(bucket, role, reason):
             "launch": f"agy --model {AGY_OPUS_HIGH}",
             "reason": reason + " (Claude via agy: balde Google, nao a assinatura Anthropic)",
         }
+    if bucket == "codex":
+        return _codex_stage(role, "high", reason)
     return None
+
+
+def _codex_launch(effort):
+    model = codex_config_model()
+    m = f"-m {model} " if model else ""
+    return f'codex {m}-c model_reasoning_effort="{effort}"', model
+
+
+def _codex_stage(role, effort, reason):
+    launch, model = _codex_launch(effort)
+    return {
+        "role": role, "bucket": "codex", "harness": "codex", "family": "openai",
+        "model": model or "padrao do config.toml", "effort": effort,
+        "launch": launch,
+        "reason": reason + " (Codex: mesma assinatura ChatGPT usada no app e no Raycast)",
+    }
 
 
 def _worker_stage(bucket, reason):
@@ -449,6 +582,8 @@ def _worker_stage(bucket, reason):
             "launch": f"agy --model {AGY_SONNET_MEDIUM}",
             "reason": reason + " (Claude via agy: balde Google, nao a assinatura Anthropic)",
         }
+    if bucket == "codex":
+        return _codex_stage("worker", "medium", reason + "; sem modelo leve separado: mesmo modelo, esforco medium")
     return None
 
 
@@ -474,13 +609,17 @@ def route(buckets):
 
     # Apenas buckets que fazem parte do desenho (claude, agy_*) entram no roteamento automatico;
     # gemini_cli / cursor ficam como 'desconhecido' (permitidos com aviso, mas fora do default).
-    core = ["claude", "agy_gemini", "agy_claude_gpt"]
+    core = ["claude", "agy_gemini", "agy_claude_gpt", "codex"]
     known_ok = [n for n in core if n in buckets and n not in nothing and n not in unknown]
     workers_ok = sorted([n for n in known_ok if n not in no_new], key=lambda n: -headroom(buckets[n]))
     # preferencia: workers no Gemini (Hydrogen) se o balde Gemini estiver livre
     if "agy_gemini" in workers_ok:
         workers_ok.remove("agy_gemini")
         workers_ok.insert(0, "agy_gemini")
+    # Codex nao tem modelo leve separado: so vira worker se nao houver outro balde livre
+    if "codex" in workers_ok:
+        workers_ok.remove("codex")
+        workers_ok.append("codex")
     for n in unknown:
         notes.append(f"{n}: uso DESCONHECIDO -> permitido com aviso (nao entra no default)")
     if "claude" in unknown:
@@ -488,7 +627,7 @@ def route(buckets):
 
     # Spike e orquestrador: modelo forte (Neon High ou Opus High), o de mais folga.
     # Opus High pode vir da assinatura Claude ou do balde Claude/GPT do agy.
-    strong_pref = [n for n in ("agy_gemini", "claude", "agy_claude_gpt") if n in known_ok]
+    strong_pref = [n for n in ("agy_gemini", "claude", "codex", "agy_claude_gpt") if n in known_ok]
     strong_bucket = _pick(strong_pref, buckets)
     if strong_bucket:
         hr = headroom(buckets[strong_bucket])
@@ -525,7 +664,7 @@ def route(buckets):
         notes.append("spike/orquestrador e workers no mesmo balde: cuidado com consumo concentrado")
 
     notes.append("uma leitura de limites por rodada, compartilhada pelas subtarefas da rodada; releia antes da proxima rodada")
-    notes.append("se um provider estourar no meio da rodada, a tarefa passa para o outro (Claude <-> agy)")
+    notes.append("se um provider estourar no meio da rodada, a tarefa passa para outro harness (Claude, agy ou Codex)")
     notes.append(f"Carbon ({AGY_CARBON_MEDIUM}) e reserva do mesmo balde Gemini; nao muda a quota")
 
     stages = {"spike": spike, "orchestrator": orchestrator, "worker": worker, "verifier": verifier}
@@ -557,6 +696,11 @@ def route(buckets):
                 "effort": ["low", "medium", "high", "xhigh", "max"],
                 "source": "claude --help; settings.json e transcripts com claude-opus-5-5",
             },
+            "codex": {
+                "default_model": codex_config_model(),
+                "effort_flag": '-c model_reasoning_effort="low|medium|high|xhigh"',
+                "source": "~/.codex/config.toml (chave model); slugs nao fixados no script",
+            },
         },
         "notes": notes,
     }
@@ -566,6 +710,7 @@ def main():
     args = set(sys.argv[1:])
     buckets = {"claude": read_claude(use_usage="--no-claude-usage" not in args, proxy="--no-proxy" not in args)}
     buckets.update(read_agy())
+    buckets["codex"] = read_codex()
     buckets["gemini_cli"] = read_gemini_cli()
     buckets["cursor_agent"] = read_cursor()
     out = {"generated_at": iso(NOW), "host": os.uname().nodename, "providers": buckets, "route": route(buckets)}

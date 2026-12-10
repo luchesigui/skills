@@ -52,9 +52,11 @@ For work with a visible workspace (a spike, a PR, a task), start the note with a
 - Next step: <exact, concrete action>
 - Workspace and tabs: <workspace name; tabs and folders>
 - Sessions: <agent session ids, if any>
+- Gateway: <who opened the work and gets the result, for example Hermes; "none" if direct>
+- Auto-execute after spike: false
 - Updated: <dd/mm/yyyy hh:mm>
 ```
-Translate the labels if the vault is in another language.
+Translate the labels if the vault is in another language. This is the only definition of the block; `herdr-gateway` and `herdr-orchestrator` fill it.
 
 ## 5. Note format
 Use the format configured in `local/config.md`:
