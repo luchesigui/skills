@@ -29,18 +29,18 @@ You run in the `Orchestrator` tab on a strong model. You plan, decide, delegate 
 If `auto_execute_after_spike` is `false` (the default), write `result.md` with `status: needs_input`, a `question` such as "Aprova N tarefas em M rodadas?", and in the body the task list, rounds, planned models and anything risky. Run `notify_command` if there is one. Then wait: the gateway sends the user's answer into this tab. Adjust the plan if asked, set `status: running` and continue. Only skip the gate when the briefing says the user released it.
 
 ## 3. Microtasks (the part that saves tokens)
-A light model does well only when it does not have to think about anything outside its task. A task is ready for a light worker only if **all** of these hold:
+**Why:** you are the expensive model; workers are cheap. Every hour a strong model spends on execution, and every task a cheap model gets wrong because it lacked something, wastes the point of the split. Light models are capable: they can find files, read code and make ordinary choices. What makes them fail is a task with more than one goal, a goal that only makes sense with context they do not have, no clear end, or something that is not ready yet. So a task goes to a light worker only if it meets **all four** criteria:
 
-1. **One outcome**, stated in one sentence.
-2. **Closed scope:** the exact files or paths it may read and change, listed by you. Ideally at most about 3 files to edit. Nothing to explore or discover.
-3. **No open decisions:** names, signatures, library, approach and edge-case behavior are decided in the briefing. The worker executes; it never designs.
-4. **Context fits in the briefing:** the relevant snippets, types and line ranges are pasted or pointed to precisely. Aim for a briefing under about 150 lines.
-5. **Checkable done-when:** a command, test, grep or file check, with the expected result.
-6. **No unfinished dependency.**
+1. **One outcome**, stated in one sentence. Two outcomes are two tasks.
+2. **The context fits in the briefing.** Whatever the worker cannot find on its own (the why, decisions taken in the spike, conventions, links to the relevant notes or code) is in the briefing. If explaining the task takes the whole spike, it is not a microtask yet.
+3. **A clear done-when**, ideally something it can run (a test, a command, a check), with the expected result.
+4. **No unfinished dependency.**
 
-If a task fails a test: make the missing decision yourself, split it, or do it yourself (or give it to a strong worker, recording why in the Task note). Prefer more small tasks, but do not split below the point where coordinating costs more than the work: a one-line change in two files is one task.
+**Before you dispatch, check every task against the four criteria, one by one, and write in the Task note which ones it meets.** A task that fails one is never sent to a light worker as is. Fix the gap instead: split it (criterion 1), write the missing context or make the decision yourself (criterion 2), define how to check it (criterion 3), or wait a round (criterion 4). If it still cannot meet them, do it yourself or give it to a strong worker, and record why. Do not over-split: a change that is one outcome stays one task, even if it touches several files.
 
-Two tasks in the same round never edit the same file.
+Workers decide the ordinary details themselves. **When a worker is not confident about a decision that would change the result, it does not guess: it stops and asks you** (section 4, step 4). Say this in every briefing.
+
+When two tasks of the same round are likely to edit the same files, put them in different rounds to avoid conflicting changes.
 
 **Workers get only their briefing.** One fresh session per task (no context carried between tasks). Workers do not load other skills, do not read the whole context note and do not write it. They write `tasks/<task-id>-report.md` in the context folder: what changed, the done-when output, doubts. Write each briefing from [templates/worker-briefing.md](templates/worker-briefing.md).
 
@@ -52,7 +52,7 @@ Before each round, run `ai-usage --pretty` once on the coding host and use that 
 1. Ready set: tasks not done whose dependencies are all done.
 2. Place each task on `route.stages.worker` (escalations on a strong model, with the reason in the Task note). Respect `route.no_new_workers` and `route.no_work_at_all`.
 3. For each worker: on the herdr-app host `herdr-app do tab.new --name "<task-id>" --space "<space-id>" --folder "<ctx_dir>" --focus false`; on the coding host find the terminal (`hc ls --json`), check the shell is clean (`hc read --lines 400 tXX`), `hc send tXX "<launch>"`, wait for idle with an empty composer (`hc get tXX --json`), then `hc send tXX "Read tasks/<task-id>-briefing.md and do it."`.
-4. Watch with `hc wait tXX --timeout 180` and `hc read --lines 400 tXX`. Review each report (section 3), update the Task note's status, and close the worker's tab as soon as it is accepted (section 6).
+4. Watch with `hc wait tXX --timeout 180` and `hc read --lines 400 tXX`. If a worker stopped with a question, answer it in that tab with `hc send` (only if the composer is empty) and record the decision in the Task note; if the answer needs the user, ask through `result.md` with `status: needs_input`. Review each report (section 3), update the Task note's status, and close the worker's tab as soon as it is accepted (section 6).
 5. Update the Resume block after every round. Chained tasks start in the next round, with a new `ai-usage` reading.
 
 **Provider runs out** (the screen says limit, quota or rate, or the bucket fell below the threshold): do not restart the same harness. Save state in the Task note, open a tab on another harness with a briefing that says where the task stopped. If no provider has headroom, write `result.md` with `status: blocked`, the reset times from `ai-usage`, and stop. A quota reset does not resume work by itself.

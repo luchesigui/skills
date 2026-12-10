@@ -2,12 +2,11 @@
 name: herdr-gateway
 description: >-
   Use in any gateway (Hermes, Grokbot, Raycast, a terminal chat) when a
-  request is substantial work (spike, task, PR, project) that should run on
-  the coding host: open or resume a Herdr space, start the orchestrator
+  request is substantial work that should run on the coding host: open or resume a Herdr space, start the orchestrator
   that ai-usage picks, hand it a briefing, collect the result and relay it
   back. Also pauses and closes spaces. Needs shell access to the coding
-  host. Triggers like "abre um space", "manda pro herdr", "retoma o spike",
-  "status da TASK X", "fecha o space", "/close-workspace".
+  host. Triggers like "abre um space", "manda pro herdr", "retoma o space",
+  "status do trabalho X", "fecha o space", "/close-workspace".
 ---
 
 # Herdr gateway (hand work to an orchestrator and bring the result back)
@@ -22,11 +21,11 @@ The gateway is whoever the user is talking to. It does not do the substantial wo
 3. If a configured path or host is not reachable, say so and ask; do not invent a location.
 
 ## 1. Decide whether to open a space, and which kind
-The trigger is the work itself. Questions, opinions, quick lookups and errands stay in the gateway. A spike, a task, a PR or a project opens a space. The kind and the name are the gateway's decision; the orchestrator does not care about them.
+The trigger is the work itself: substantial work opens a space; questions, opinions, quick lookups and errands stay in the gateway.
 
-- Spike: `SPIKE - <tema>` · Task: `TASK - <nome>` · PR: `PR #<id>` · Project: `PROJ - <nome>`
-- Per-agent naming overrides and fixed spaces come from the config. An override applies only in the case it describes; fixed spaces are never duplicated or changed unless the user asks.
-- Context folders follow the config patterns, in kebab-case.
+This skill defines no workspace kinds. Each user or gateway lists its own in the config (`Workspace kinds`): the kind, when it applies, the space name pattern and the context folder pattern. Pick the kind that matches the request; if none fits or two fit, ask. If the config lists no kinds, ask the user for a short space name and use a kebab-case folder under `default_cwd`. The orchestrator never depends on the kind.
+
+Fixed spaces from the config are never duplicated or changed unless the user asks.
 
 ## 2. Open (or resume)
 On the herdr-app host, run `herdr-app ls`. If the space already exists, resume it (section 4) instead of creating a duplicate.
@@ -95,8 +94,8 @@ The command files live in `commands/` and are linked by `gerenciar-skills/script
 Ask concise questions, show detected defaults, then write `<SKILL_DIR>/local/config.md` from [templates/config.example.md](templates/config.example.md).
 1. Hosts: which machine runs Herdr Core (`hc`), which runs `herdr-app`, how to reach each from this gateway, and the `--machine` value for the coding host.
 2. Binaries and paths on the coding host: `hc`, `claude`, `agy`, `codex`, default working directory, optional `PATH` prefix, where `ai-usage` lives.
-3. Notes: reuse the `documentar-trabalho` config; folder patterns per kind.
+3. Notes: reuse the `documentar-trabalho` config.
 4. Gateways: name of each gateway and an optional `notify_command`.
-5. Naming overrides and fixed spaces.
+5. Workspace kinds (the user's own: kind, when, name pattern, folder pattern) and fixed spaces.
 6. Human gate default (`auto_execute_after_spike: false` unless the user changes it) and the Task dependency field name.
 7. Create `local/` if missing (gitignored). No secrets.

@@ -1,29 +1,24 @@
 # Task <task-id>: <one-sentence outcome>
 
-You are a worker. Do only this task. Do not load other skills, do not read the context note, do not change anything outside the scope below.
+You are a worker. Do this one task and nothing beyond it. Do not load other skills and do not read the whole context note.
 
 ## Goal
 <one sentence>
 
-## Decisions already made
-- <name, signature, library, approach, edge-case behavior; nothing left to choose>
-
-## Context you need
-<the exact snippets, types and line ranges; or precise paths like src/a.ts:40-75>
-
-## Scope
-- May read: <paths>
-- May change: <paths, ideally at most 3>
-- Must not: commit, push, install dependencies, edit files outside the list, refactor beyond the goal
+## Context
+<what you cannot find on your own: why this task exists, decisions already taken, conventions to follow, and where to start (files, notes or links)>
 
 ## Done when
-- `<command>` → <expected result>
-- <second check, if any>
+- `<command or check>` → <expected result>
 
-## When you finish (or get stuck)
+## Decisions
+You decide ordinary details yourself. If you are not confident about a decision that would change the result, do not guess: stop, write the question at the top of your report under `## Question`, and wait. The orchestrator answers in this tab.
+
+## Limits
+Do not commit, push, deploy, delete data or post anywhere.
+
+## When you finish
 Write `tasks/<task-id>-report.md`:
 - What changed (files and a one-line summary each)
 - The output of each done-when check
-- Doubts or anything you could not do
-
-If something in this briefing is wrong or missing, stop and write that in the report instead of guessing.
+- Doubts, or anything you could not do

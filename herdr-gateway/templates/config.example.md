@@ -23,24 +23,20 @@ Copy to `local/config.md` (gitignored) and fill in. The setup in SKILL.md does t
 - follow_documentar_trabalho_config: true   # reuse that skill's vault and folder map
 - task_depends_field: depends_on            # Portuguese vaults may use depende_de
 
-## Folder patterns (under default_cwd, unless documentar-trabalho covers them)
-- spike: spikes/spike-<slug>
-- task: tasks/<slug>
-- pr: prs/pr-<id>
-- project: projects/<slug>
-
 ## Gateways
 Each gateway that may open spaces. `notify_command` is optional: the orchestrator runs it after updating result.md, with the context folder as its last argument. Without it, the gateway polls with `scripts/await-result`.
 
 - name: <gateway name, for example Hermes>
   notify_command: <command, or none>
 
-## Naming overrides (optional)
-Each override applies only in the case it describes.
+## Workspace kinds
+Your own kinds; the skill defines none. The gateway picks one per request, and asks when none or several fit. Each kind may be limited to one gateway with `gateway:`.
 
-- agent: <agent name>
-  when: tasks that come from a work board
-  pattern: BOARD #<n>
+- kind: <name>
+  when: <what kind of request it covers>
+  name: <space name pattern, for example "<PREFIX> - <topic>">
+  folder: <context folder pattern under default_cwd, kebab-case>
+  gateway: <optional: only for this gateway>
 
 ## Fixed spaces
 Long-lived spaces that must not be duplicated or changed unless the user asks.
