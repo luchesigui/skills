@@ -3,4 +3,4 @@ description: Close the current (or named) Herdr space. Updates the context note,
 argument-hint: [space-name] [done]
 ---
 
-Use the herdr-workspaces skill, section Close with the `/close-workspace` command, with args $ARGUMENTS.
+Use the herdr-gateway skill, section 4 (Close), with args $ARGUMENTS.

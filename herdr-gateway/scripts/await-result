@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""await-result: read <ctx_dir>/result.md written by a herdr orchestrator.
+
+Usage: await-result <ctx_dir> [--timeout SECONDS] [--interval SECONDS]
+
+Prints one JSON line: {"status", "updated", "question", "body", "path"}.
+Without --timeout it reads once. With --timeout it waits until status is no
+longer "running".
+Exit codes: 0 status is needs_input, done or blocked; 2 still running (or
+timed out); 1 result.md missing or unreadable.
+Python 3 stdlib only.
+"""
+import argparse
+import json
+import os
+import sys
+import time
+
+FINAL = {"needs_input", "done", "blocked"}
+
+
+def parse(path):
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    meta, body = {}, text
+    if text.startswith("---"):
+        end = text.find("\n---", 3)
+        if end != -1:
+            for line in text[3:end].splitlines():
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    meta[k.strip()] = v.strip()
+            body = text[end + 4:].lstrip("\n")
+    return {
+        "status": (meta.get("status") or "").lower() or None,
+        "updated": meta.get("updated"),
+        "question": meta.get("question"),
+        "body": body.strip(),
+        "path": path,
+    }
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(add_help=True, description="Read <ctx_dir>/result.md")
+    ap.add_argument("ctx_dir")
+    ap.add_argument("--timeout", type=float, default=0)
+    ap.add_argument("--interval", type=float, default=20)
+    a = ap.parse_args(argv)
+    path = os.path.join(os.path.expanduser(a.ctx_dir), "result.md")
+    deadline = time.time() + a.timeout
+    while True:
+        try:
+            res = parse(path)
+        except OSError as e:
+            print(json.dumps({"status": None, "error": type(e).__name__, "path": path}))
+            return 1
+        if res["status"] in FINAL or time.time() >= deadline:
+            print(json.dumps(res, ensure_ascii=False))
+            return 0 if res["status"] in FINAL else 2
+        time.sleep(min(max(a.interval, 1), max(deadline - time.time(), 0)))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

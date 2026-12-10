@@ -80,7 +80,7 @@ if [ $DRY -eq 1 ]; then
     echo "would run: git pull --rebase --autostash origin $BRANCH"
     git --no-pager log --oneline "HEAD..origin/$BRANCH"
     git --no-pager diff --stat "HEAD...origin/$BRANCH"
-    echo "then would run: skills-link (new skills only; conflicts are only logged)"
+    echo "then would run: skills-link --prune (new skills linked, broken library links removed; conflicts are only logged)"
   else
     echo "nothing to pull"
   fi
@@ -119,9 +119,9 @@ fi
 
 link="$(dirname "$SELF")/skills-link"
 if [ -x "$link" ] || [ -f "$link" ]; then
-  SKILLS_REPO="$REPO" bash "$link" 2>&1 | while IFS= read -r l; do
+  SKILLS_REPO="$REPO" bash "$link" --prune 2>&1 | while IFS= read -r l; do
     case "$l" in
-      linked*) log "$l" ;;
+      linked*|pruned*) log "$l" ;;
       CONFLICT*) log "AVISO link $l" ;;
     esac
   done
