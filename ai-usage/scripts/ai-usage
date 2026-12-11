@@ -169,7 +169,9 @@ def keychain_blocked_over_ssh():
 def read_agy():
     b = find_bin("agy")
     gem = bucket(family="google", models="agy --model gemini-4-neon-high|gemini-4-hydrogen-medium|gemini-4-carbon-medium (reserva; mesmo balde Gemini)")
-    cg = bucket(family="anthropic", models="agy --model claude-opus-5-5-high|claude-sonnet-5-5-medium (balde Google, nao a assinatura Anthropic)")
+    # Regra (11/12/2026): o agy roda so modelos Gemini; modelos Anthropic so pelo claude CLI.
+    # O balde Claude/GPT do agy e lido apenas para informacao, nunca entra na rota.
+    cg = bucket(family="anthropic", models="nenhum: nao usar (modelos Anthropic so pelo claude CLI, nunca pelo agy)")
     if not b:
         return {"agy_gemini": gem, "agy_claude_gpt": cg}
     gem["installed"] = cg["installed"] = True
@@ -485,6 +487,7 @@ def read_codex():
 #     gemini-4-carbon-{low,medium,high}   (sem xhigh; reserva, MESMO balde Gemini)
 #     gemini-pro-orchestrator-neon | gemini-pro-orchestrator (Carbon) | gemini-pro-orchestrator-argon
 #     claude-opus-5-5-{low,medium,high} | claude-sonnet-5-5-{low,medium,high}
+#       ^ listados pelo agy, mas PROIBIDOS: agy = so Gemini; Anthropic = so claude CLI.
 #   agy --help: --model <slug> e --effort (low|medium|high|xhigh|max) para escolher
 #     a variante de reasoning. Combinar um slug SEM sufixo + --effort nao foi testado;
 #     o caminho verificado e passar o slug completo listado em `agy models`.
@@ -495,8 +498,6 @@ def read_codex():
 AGY_NEON_HIGH = "gemini-4-neon-high"
 AGY_HYDROGEN_MEDIUM = "gemini-4-hydrogen-medium"
 AGY_CARBON_MEDIUM = "gemini-4-carbon-medium"
-AGY_OPUS_HIGH = "claude-opus-5-5-high"
-AGY_SONNET_MEDIUM = "claude-sonnet-5-5-medium"
 CLAUDE_OPUS = "claude-opus-5-5"
 CLAUDE_SONNET_ALIAS = "sonnet"
 
@@ -528,13 +529,6 @@ def _strong_stage(bucket, role, reason):
             "model": CLAUDE_OPUS, "effort": "high",
             "launch": f"claude --model {CLAUDE_OPUS} --effort high",
             "reason": reason + " (alias equivalente: claude --model opus --effort high)",
-        }
-    if bucket == "agy_claude_gpt":
-        return {
-            "role": role, "bucket": bucket, "harness": "agy", "family": "anthropic",
-            "model": AGY_OPUS_HIGH, "effort": "high",
-            "launch": f"agy --model {AGY_OPUS_HIGH}",
-            "reason": reason + " (Claude via agy: balde Google, nao a assinatura Anthropic)",
         }
     if bucket == "codex":
         return _codex_stage(role, "high", reason)
@@ -575,13 +569,6 @@ def _worker_stage(bucket, reason):
             "launch": f"claude --model {CLAUDE_SONNET_ALIAS} --effort medium",
             "reason": reason + " (id completo do Sonnet no Claude Code nao foi visto nos transcripts; use o alias sonnet)",
         }
-    if bucket == "agy_claude_gpt":
-        return {
-            "role": "worker", "bucket": bucket, "harness": "agy", "family": "anthropic",
-            "model": AGY_SONNET_MEDIUM, "effort": "medium",
-            "launch": f"agy --model {AGY_SONNET_MEDIUM}",
-            "reason": reason + " (Claude via agy: balde Google, nao a assinatura Anthropic)",
-        }
     if bucket == "codex":
         return _codex_stage("worker", "medium", reason + "; sem modelo leve separado: mesmo modelo, esforco medium")
     return None
@@ -590,6 +577,8 @@ def _worker_stage(bucket, reason):
 def route(buckets):
     no_new, nothing, unknown, notes = [], [], [], []
     for name, b in buckets.items():
+        if name == "agy_claude_gpt":
+            continue  # so informativo; fora da rota (agy so roda Gemini)
         if not b["installed"] or b["logged_in"] is False:
             nothing.append(name)
             continue
@@ -609,7 +598,8 @@ def route(buckets):
 
     # Apenas buckets que fazem parte do desenho (claude, agy_*) entram no roteamento automatico;
     # gemini_cli / cursor ficam como 'desconhecido' (permitidos com aviso, mas fora do default).
-    core = ["claude", "agy_gemini", "agy_claude_gpt", "codex"]
+    # agy_claude_gpt fica fora do roteamento: agy so roda Gemini.
+    core = ["claude", "agy_gemini", "codex"]
     known_ok = [n for n in core if n in buckets and n not in nothing and n not in unknown]
     workers_ok = sorted([n for n in known_ok if n not in no_new], key=lambda n: -headroom(buckets[n]))
     # preferencia: workers no Gemini (Hydrogen) se o balde Gemini estiver livre
@@ -626,8 +616,8 @@ def route(buckets):
         notes.append("claude: usar proxy_tokens (JSONL) so como sinal auxiliar, nunca como percentual")
 
     # Spike e orquestrador: modelo forte (Neon High ou Opus High), o de mais folga.
-    # Opus High pode vir da assinatura Claude ou do balde Claude/GPT do agy.
-    strong_pref = [n for n in ("agy_gemini", "claude", "codex", "agy_claude_gpt") if n in known_ok]
+    # Opus High vem so da assinatura Claude (claude CLI); Neon High vem do agy.
+    strong_pref = [n for n in ("agy_gemini", "claude", "codex") if n in known_ok]
     strong_bucket = _pick(strong_pref, buckets)
     if strong_bucket:
         hr = headroom(buckets[strong_bucket])
@@ -664,7 +654,8 @@ def route(buckets):
         notes.append("spike/orquestrador e workers no mesmo balde: cuidado com consumo concentrado")
 
     notes.append("uma leitura de limites por rodada, compartilhada pelas subtarefas da rodada; releia antes da proxima rodada")
-    notes.append("se um provider estourar no meio da rodada, a tarefa passa para outro harness (Claude, agy ou Codex)")
+    notes.append("se um provider estourar no meio da rodada, a tarefa passa para outro harness (Claude, agy ou Codex); trocar entre Claude e agy troca de familia (Anthropic <-> Gemini)")
+    notes.append("regra: agy so roda modelos Gemini; modelos Anthropic so pelo claude CLI. Nunca rode modelos Anthropic pelo agy, nem modelos Gemini fora do agy")
     notes.append(f"Carbon ({AGY_CARBON_MEDIUM}) e reserva do mesmo balde Gemini; nao muda a quota")
 
     stages = {"spike": spike, "orchestrator": orchestrator, "worker": worker, "verifier": verifier}
@@ -685,8 +676,7 @@ def route(buckets):
                 "neon_high": AGY_NEON_HIGH,
                 "hydrogen_medium": AGY_HYDROGEN_MEDIUM,
                 "carbon_medium": AGY_CARBON_MEDIUM,
-                "opus_high": AGY_OPUS_HIGH,
-                "sonnet_medium": AGY_SONNET_MEDIUM,
+                "rule": "agy so roda modelos Gemini; os slugs Claude/GPT do agy nao sao usados",
                 "source": "agy models (05/12/2026, via hc throwaway)",
             },
             "claude": {

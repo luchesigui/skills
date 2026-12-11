@@ -19,6 +19,7 @@ The script reads the last `rate_limits` event in `~/.codex/sessions/**/rollout-*
 
 ## Model slugs (verified 05/12/2026)
 The script returns `launch` commands; this list is only for debugging.
-- agy: `gemini-4-neon-{low,medium,high,xhigh}`, `gemini-4-hydrogen-{...}`, `gemini-4-carbon-{low,medium,high}` (reserve, same Gemini bucket), `claude-opus-5-5-{low,medium,high}`, `claude-sonnet-5-5-{low,medium,high}`. Slugs already include the effort; prefer the full slug over slug + `--effort`.
+- agy: `gemini-4-neon-{low,medium,high,xhigh}`, `gemini-4-hydrogen-{...}`, `gemini-4-carbon-{low,medium,high}` (reserve, same Gemini bucket). Use only these Gemini slugs. Slugs already include the effort; prefer the full slug over slug + `--effort`.
+- O agy também lista slugs Claude, mas eles não são usados: modelos Anthropic rodam só pelo `claude` CLI. Nunca rode modelos Anthropic pelo agy, nem modelos Gemini fora do agy.
 - Claude Code: `--model` accepts `opus`, `sonnet`, `fable` or a full name (`claude-opus-5-5`); `--effort` low|medium|high|xhigh|max.
 - Codex: the model comes from `model = "..."` in `~/.codex/config.toml`; effort via `-c model_reasoning_effort="..."`.

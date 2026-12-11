@@ -31,7 +31,7 @@ Fixed spaces from the config are never duplicated or changed unless the user ask
 On the herdr-app host, run `herdr-app ls`. If the space already exists, resume it (section 4) instead of creating a duplicate.
 
 1. Create or open the context folder and its note through `documentar-trabalho`, with the Resume block. Fill `Gateway` with this gateway's name.
-2. Run `ai-usage --pretty` on the coding host and take `route.stages.orchestrator`. If it is `null`, report the reset times and stop.
+2. Run `ai-usage --pretty` on the coding host and take `route.stages.orchestrator`. If it is `null`, report the reset times and stop. Harness rule: agy runs Gemini models only; Anthropic models run only through the `claude` CLI. Nunca rode modelos Anthropic pelo agy, nem modelos Gemini fora do agy.
 3. Create the space without stealing focus:
    `herdr-app do space.new --name "<name>" --tab "Orchestrator" --folder "<ctx_dir>" --machine <core-machine> --focus false`
 4. On the coding host, find the tab's terminal (`hc ls --json`), confirm the shell is clean (`hc read --lines 400 tXX`), then `hc send tXX "<launch>"` and wait until `hc get tXX --json` shows idle with an empty composer.

@@ -19,14 +19,15 @@ One command, one JSON. Readings cost 0 tokens and never print credentials.
 `<SKILL_DIR>` is the directory containing this `SKILL.md`. Run it **on the coding host**, where the harnesses are logged in (from elsewhere, use the access method in the `herdr-gateway` config, for example SSH).
 
 ## Output
-- `providers.<bucket>`: `logged_in`, `five_hour_remaining_pct`, `weekly_remaining_pct`, `reset_5h`, `reset_weekly`, `verified`, `notes`. Buckets: `claude`, `agy_gemini`, `agy_claude_gpt`, `codex` (plus detection-only `gemini_cli`, `cursor_agent`).
+- `providers.<bucket>`: `logged_in`, `five_hour_remaining_pct`, `weekly_remaining_pct`, `reset_5h`, `reset_weekly`, `verified`, `notes`. Buckets: `claude`, `agy_gemini`, `agy_claude_gpt`, `codex` (plus detection-only `gemini_cli`, `cursor_agent`). `agy_claude_gpt` is read for information only and never enters the route.
+- Regra de harness e modelo: o agy roda só modelos Gemini (`gemini-4-neon-high` forte, `gemini-4-hydrogen-medium` leve, `gemini-4-carbon-medium` reserva); modelos Anthropic rodam só pelo `claude` CLI (`claude --model opus --effort high` forte, `claude --model sonnet --effort medium` leve). Nunca rode modelos Anthropic pelo agy, nem modelos Gemini fora do agy.
 - `route.stages.{spike,orchestrator,worker,verifier}`: `bucket`, `harness`, `model`, `effort` and a ready `launch` command. Start agents with that command; do not hand-pick slugs.
 - `route.no_new_workers`, `route.no_work_at_all`, `route.notes`: what the thresholds blocked and why.
 
 ## Rules the script already applies
 - Below 20% left in the 5h window or 15% in the week: no new worker in that bucket. Below 5%: nothing.
 - Strong models (reasoning High) for spike, orchestrator and verifier; light models for workers. Codex has no separate light model, so it is a worker only when nothing else is free.
-- The verifier comes from a different family than the workers.
+- The verifier comes from a different family than the workers: workers on Gemini (agy) get a verifier on the Claude CLI; workers on Claude get a verifier on agy with Gemini.
 
 What you still decide: one reading per round, shared by that round's subtasks. If `logged_in` is `false` or `null`, treat the bucket as unavailable for critical work and say so.
 
