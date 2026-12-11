@@ -87,6 +87,10 @@ The command files live in `commands/` and are linked by `gerenciar-skills/script
 - `space.new --argv` / `--task` may open only a shell; start the agent with `hc send`.
 - Use `hc read --lines 400`; fewer lines can come back incomplete. Run `hc ls` on the coding host (`--on` may not exist).
 - Dismiss an updater prompt in the coding-host shell before sending work.
+- `hc` on the coding host only handles terminals; it has no space or tab API. Create, rename and close spaces and tabs with `herdr-app` (`space.rename --id "<space-id>" --name "<name>"`, `tab.rename --id "<tab-id>" --name "<name>"`).
+- The same terminal is `<core-machine>/tXX` on the herdr-app host and `tXX` in `hc` on the coding host.
+- `hc send` waits for a person's unfinished draft before it types; still check with `hc read --lines 400` first and never use `--force` on a composer with text.
+- A loose `hc` terminal with no space ends with `hc kill <terminal> && hc rm <terminal>` (`rm` only works on a finished terminal).
 - Do not touch other contexts' spaces and do not kill what you did not start.
 
 ## 6. Rules
