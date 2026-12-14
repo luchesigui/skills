@@ -28,11 +28,7 @@ You run in the `Orchestrator` tab on a strong model. You plan, decide, delegate 
 `<SKILL_DIR>` is the directory containing this `SKILL.md`.
 
 ## Harness and model rule
-- agy roda só modelos Gemini: `agy --model gemini-4-neon-high` (forte), `agy --model gemini-4-hydrogen-medium` (leve), `agy --model gemini-4-carbon-medium` (reserva do mesmo balde Gemini).
-- Modelos Anthropic rodam só pelo `claude` CLI: `claude --model opus --effort high` (forte), `claude --model sonnet --effort medium` (leve).
-- Nunca rode modelos Anthropic pelo agy, nem modelos Gemini fora do agy.
-- Verificador de outra família: workers no Gemini (agy) recebem verificador pelo `claude` CLI; workers no Claude recebem verificador no agy com Gemini.
-- Fallback por limite de provider: passar a tarefa de Claude para agy, ou de agy para Claude, troca de família (Anthropic com Gemini).
+Use [ai-usage](../ai-usage/SKILL.md#output) as the sole source of eligible launch commands, model families and quota limits. Consume `route.stages` rather than maintaining a second model list. Stop if routing is unavailable; do not guess a replacement.
 
 ## 0. Start
 1. Read `briefing.md` in the context folder. Read the Herdr config it points to (hosts, binaries, `ai_usage`) and the context note's Resume block.
@@ -41,9 +37,9 @@ You run in the `Orchestrator` tab on a strong model. You plan, decide, delegate 
 
 ## 1. Stage 1: spike (plan)
 1. Understand the request. Read only what planning needs; research belongs here, not in workers.
-   - For an uncertain demand, lead the context note with a provisional recommendation. Separate observed facts (with sources) from assumptions. Check the strongest alternative, state what evidence would overturn the recommendation, and name the cheapest check that distinguishes them. Scale this to the decision; skip ceremony for routine changes.
+   - For uncertain demands, use only [the premise check](../discuss/SKILL.md#premise-check) on the evidence gathered. Record the returned assessment in the context note. Skip it for routine changes. If unavailable, mark the assessment pending.
    - Example: before recommending a cache for slow search, check whether the delay comes from duplicate calls or one slow response. A trace showing one slow call rules out duplicate requests for that run.
-   - If a design choice still changes scope, use `discuss` for one decision at a time. Send any blocking question through the existing `needs_input` handoff. Keep the answer in the same note; design agreement does not release the execution gate.
+   - If a design choice still changes scope, continue at [the interview step](../discuss/SKILL.md#workflow) with the existing assessment. Do not repeat the premise check. The orchestrator alone updates the note. Send any blocking question through the existing `needs_input` handoff. Keep the answer in the same note; design agreement does not release the execution gate.
 2. **Learning only:** write the findings in the note, then go to section 5 with `status: done`.
 3. **Actionable work:** break it into Task notes (one per task, through `documentar-trabalho`), each with `status`, the dependency field (`depends_on`, or the name in the config) listing the Task notes it needs, and a done-when. Size every task with section 3. Put the round plan in the context note: which tasks run in parallel, which wait, and the model planned for each.
 
@@ -77,7 +73,7 @@ Before each round, run `ai-usage --pretty` once on the coding host and use that 
 4. Watch with `hc wait tXX --timeout 180` and `hc read --lines 400 tXX`. If a worker stopped with a question, answer it in that tab with `hc send` (only if the composer is empty) and record the decision in the Task note; if the answer needs the user, ask through `result.md` with `status: needs_input`. Review each report (section 3), update the Task note's status, and close the worker's tab as soon as it is accepted (section 6).
 5. Update the Resume block after every round. Chained tasks start in the next round, with a new `ai-usage` reading.
 
-**Provider runs out** (the screen says limit, quota or rate, or the bucket fell below the threshold): do not restart the same harness. Save state in the Task note, open a tab on another harness (Claude CLI or agy with Gemini, following the harness rule above) with a briefing that says where the task stopped. If no provider has headroom, write `result.md` with `status: blocked`, the reset times from `ai-usage`, and stop. A quota reset does not resume work by itself.
+**Provider runs out** (the screen says limit, quota or rate, or the bucket fell below the threshold): do not restart the same harness. Save state in the Task note, open a tab on another harness selected by a fresh `ai-usage` reading with a briefing that says where the task stopped. If no provider has headroom, write `result.md` with `status: blocked`, the reset times from `ai-usage`, and stop. A quota reset does not resume work by itself.
 
 ## 5. Stage 4: verify and return
 1. **Verifier:** run `ai-usage` and start `route.stages.verifier` (a strong model from a different family than the workers) in its own tab. Give it the request, the done-when list, the artifacts or diff and the note path. It reviews and runs checks read-only and writes `verifier-report.md`. Real defects go back into a fix round; then verify again.

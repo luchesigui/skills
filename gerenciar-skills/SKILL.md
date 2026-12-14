@@ -44,6 +44,8 @@ Run `scripts/skills-status`. It does a `git fetch`, then reports: branch, ahead/
 - Install the job with `scripts/skills-install-job --dry-run` first, then without the flag after the user agrees. macOS: launchd agent in `~/Library/LaunchAgents`. Linux/WSL: systemd user timer in `~/.config/systemd/user`, or a weekly crontab line (`0 10 * * 4`) when `systemctl --user` is not available. Remove with `--uninstall`. Templates live in `templates/launchd/` and `templates/systemd/`.
 
 ## 4. Add a skill
+Before adding or updating logic, find its owner. Link to a specific section or reference relative to the real skill directory. State the inputs, the result to return and what to do if the owner is unavailable. Read only that section; a handoff does not authorize the owner's other actions. Keep shared methods free of callbacks to the invoking workflow. Check links from the repository and installed paths, and test a combined request for duplicate work or side effects.
+
 First compare responsibilities, not just names. Extend the existing owner when two skills would answer the same request. For a genuinely new skill:
 
 1. Name in `[a-z0-9-]`, equal to the frontmatter `name`. Check it does not already exist in the repo or in a harness folder on this machine; if it does, ask.
@@ -52,6 +54,7 @@ First compare responsibilities, not just names. Extend the existing owner when t
 4. Follow section 3, including the dry run and approval. Verify each installed `SKILL.md` with `test installed -ef source` and check discovery in a fresh session of the requested harness. Testing a scratch copy does not install it. Follow the approval gates in section 6.
 
 ## 5. Update a skill
+Apply the ownership and handoff checks in section 4 before editing.
 Edit it in the repo (or through the symlink, which is the same file). Do not edit mirrored copies (a Windows mirror, or `workflows/` on a bot box); edit the repo and re-sync. Then "Push".
 
 ## 6. Push

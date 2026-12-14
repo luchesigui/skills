@@ -14,6 +14,10 @@ gateway (Hermes, Grokbot, Raycast, ...)   herdr-gateway: opens a Herdr space, st
 documentar-trabalho                       the context note is the durable record for all of them
 ```
 
+## Sharing behavior
+
+Follow links from the real directory of the calling skill (resolve symlinks first). Read only the named section or reference. The caller keeps control of delivery, permissions and writes. A “When NOT to use” pointer selects another entry point; it is not an instruction to run both skills. Missing dependencies never authorize a fallback write.
+
 ## Skills
 
 | Skill | What it does |

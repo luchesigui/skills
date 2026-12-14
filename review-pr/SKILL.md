@@ -164,7 +164,9 @@ Follow [recheck.md](recheck.md).
 
 ## 5. Write the comments (User's voice)
 
-Read `<STATE_DIR>/voice.md` if it exists (fall back to [templates/voice.example.md](templates/voice.example.md)). Core defaults when not overridden by `voice.md`:
+Read `<STATE_DIR>/voice.md` if present (otherwise [review defaults](templates/voice.example.md)). For prose, apply only [the editing pass](../humanize-text/SKILL.md#editing-pass) to the vetted draft, using this review profile rather than a second profile. Keep anchors, suggestion blocks, evidence and severity intact; run the review gate on the final wording. If the editor is unavailable, use the PR defaults below. This skill owns all review decisions and posting permissions.
+
+Core defaults when not overridden by `voice.md`:
 - **Short & scannable:** 1–2 sentences (problem, then ask). Separate short paragraphs with blank lines (what happens / why it matters / ask).
 - **Lead with what exists:** name the existing helper/component/messages file and why reusing it matters.
 - **Concrete suggestions:** ```` ```suggestion ```` for few-line edits (one-click apply); short code sketch for bigger reshapes; open ideas framed as questions with a fallback.
@@ -184,6 +186,10 @@ Read `<STATE_DIR>/voice.md` if it exists (fall back to [templates/voice.example.
 
 ## 6. Output, validation & documentation
 
+For every **interactive full review** and **shallow review**, even when clean, place this after the head check and before Ticket or findings. Expand the [round comparison](references/round-summary.md) into one paragraph per meaningful change. Explain the implementation choice, state ownership and relevant calls or boundaries rather than listing files. Keep unattended output unchanged.
+
+Raise a specific review question or alternative only when a mechanism in the diff makes a plausible consequence worth checking. Separate observed behavior from unverified behavior or intent. No obligatory criticism, no bypassing the gated findings process, and don't repeat a formal finding here. A short path/symbol reference and the existing full diff may support the overview; don't add hunks or a diff parser. Leave unattended output unchanged.
+
 Group by file in diff order, most important first within a file:
 
 ```markdown
@@ -194,9 +200,7 @@ Not verified: <...>
 
 ### What changed
 
-For every **interactive full review** and **shallow review** (explicit or auto-downgraded), add this section after the head-movement check and before Ticket or findings, including when the review is clean. Write one concise paragraph per meaningful functional or architectural change. Lead with the impact, then explain what changed and the author's implementation choice: where state/data lives, which pieces call or update which others, the relevant boundaries, and how the pieces fit together. Describe the design, not an inventory of files, components, or hooks. Use the reviewed diff and pinned head as evidence; never describe a stale snapshot as current.
-
-Raise a specific review question or alternative only when a mechanism in the diff makes a plausible consequence worth checking. Separate observed behavior from unverified behavior or intent. No obligatory criticism, no bypassing the gated findings process, and don't repeat a formal finding here. A short path/symbol reference and the existing full diff may support the overview; don't add hunks or a diff parser. Leave unattended output unchanged.
+<One paragraph per meaningful change, following the guidance above.>
 
 ### Ticket <id> <title> (<type>, <state>)   (omit if no ticket)
 | # | Criterion / approach / decision | Verdict | Where |
@@ -219,7 +223,9 @@ Out of scope per ticket: <one line>
 
 An honest clean review beats a manufactured finding. Keep tooling issues out of the PR output.
 
-For the first round, use the top-level `summary` to explain the behavior change and the mechanism in 2–3 sentences from the pinned diff. For later rounds, use the comparison rules in [recheck.md](recheck.md#5-verdict-gate-round-file-and-documentation). Keep this internal explanation separate from `review_summary` and the verdict. Do not change the posting template or unattended reply format.
+### Round summary
+
+Fill the top-level `summary` from [round comparison](references/round-summary.md) using already gathered evidence. Keep it separate from `review_summary` (the posting draft) and the verdict. Preserve the unattended response format.
 
 **Validate, clean up, and document (per `meta.json["docs_mode"]`):**
 1. Write the round JSON to `meta.json["round_path"]` using `python3 -I` and `json.dump` (creating parent dirs). Only `STANDS` and `DEFENSIBLE` go in `findings[]` (never `UNVERIFIED` or `DROPPED`), with real `session` id and valid `agents` names (`design`, `reuse`, `general`, `claim`, `orchestrator`, `recheck`, `peer-reply`, `reviewer`). For every code-anchored finding, include `"code_context"`: 1–2 neutral sentences explaining what the anchored snippet does and why it was implemented this way in the context of the ticket (or PR goal when there is no ticket), giving quick orientation on the diff preview without repeating the finding itself. Include `"is_self_pr": meta["is_self_pr"]`.
