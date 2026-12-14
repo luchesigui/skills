@@ -11,6 +11,18 @@ description: >-
 
 # Herdr gateway (hand work to an orchestrator and bring the result back)
 
+## When to use
+Delegate substantial work from a chat gateway to a Herdr space, or check, resume, pause, and close spaces.
+
+## When NOT to use
+Do not use for quick questions or in-space orchestration (`herdr-orchestrator`).
+
+## Workflow
+Load config, check `ai-usage`, open or match the space with `briefing.md`, launch the orchestrator, and relay `result.md`.
+
+## Output and limits
+Relays space status and results; missing host access stops immediately, and it never pushes, posts, or deletes without approval.
+
 The gateway is whoever the user is talking to. It does not do the substantial work itself: it opens a Herdr space, starts an orchestrator there (which follows `herdr-orchestrator`), waits for the result and relays it. The context note (`documentar-trabalho`) is the durable source of truth; the live `Orchestrator` tab keeps the conversation.
 
 `<SKILL_DIR>` is the directory containing this `SKILL.md`. Resolve symlinks if needed.

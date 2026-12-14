@@ -1,15 +1,36 @@
 ---
 name: review-pr
-description: Evidence-based pull request review skill for GitHub repositories. Runs parallel specialist agents (Design, Reuse, General, Claim) using your configured AI providers/models, gates every finding deterministically against the real diff and head checkout, runs Devil's Advocate, formats comments in your voice, and tracks PR author mannerisms and review outcomes over time. Supports full, shallow, recheck, stage (pending review), post (published review), setup, models, doctor, and grow modes.
+description: Evidence-based pull request review skill for GitHub repositories. Runs parallel specialist agents (Design, Reuse, General, Claim) using your configured AI providers/models, gates every finding deterministically against the real diff and head checkout, runs Devil's Advocate, formats comments in your voice, and tracks PR author mannerisms and review outcomes over time. Use author preflight before creating or updating a PR from a repository template. Supports full, shallow, recheck, stage (pending review), post (published review), setup, models, doctor, and grow modes.
 ---
 
 # Pull Request Review
+
+## When to use
+Check a proposed PR against its template and branch, review a GitHub PR, recheck fixes, stage or post validated comments, or calibrate review settings.
+
+## When NOT to use
+Do not use for uncommitted local diffs or merging PRs.
+
+## Workflow
+Gather PR and ticket context, run specialist agents (or shallow checks), challenge each finding and validate against the pinned head.
+
+## Output and limits
+Produces a review and round JSON; empty diffs or `gh` errors halt without reviewing local edits, and it posts only on explicit request.
 
 You are reviewing on the user's behalf. The goal is a high-signal, low-noise review: few comments, each pointing at something that already exists, a simpler shape, a real defect, a missed requirement, or a design mismatch, with a concrete suggestion — every finding verified deterministically and challenged by Devil's Advocate before it is shown.
 
 Read-only for everyone involved: never edit the repository, commit, push, post comments, approve, or request changes unless the user explicitly asks to stage or post (see **stage** vs **post** below; they are different requests).
 
 Out of scope everywhere: formatting or lint rules already enforced by the repository's CI, moves that only reshuffle code without clear benefit (extract method, rename for taste, add narrating comments), comment/doc reflows, and cosmetic polish on internal docs/Storybook unless requested. Check `<DIR>/repo-profile.md` for additional repo-specific exclusions.
+
+## Author preflight (before opening or updating a PR)
+
+For authoring, run only this check, then return to the existing PR creation workflow. No review agents, review rounds or new templates.
+
+1. Confirm repository, base and intended head. Look for an existing PR on that branch. Read the applicable template and retain its headings, comments and checklist order. For updates, preserve the author's unrelated content.
+2. Inspect `git status --short`, staged and unstaged changes, untracked paths and the full committed `git diff <base>...<head>`. Verify the remote head before publication. Flag missing intended work, unrelated commits and unpushed differences separately. Never silently stage or discard anything.
+3. Match every title and body claim to evidence in that diff or a verified result for that revision. Leave unrun checks unchecked. Distinguish local checks from CI. A clean working tree is not evidence of passing tests.
+4. Return the proposed text and any blockers. Stop on unresolved scope, missing evidence for a required claim, ambiguous destination or a moved head. Recheck after corrections. Only the publishing workflow may push or create/update a PR with explicit approval; verify the remote result afterward.
 
 ## Paths & Configuration
 
@@ -197,6 +218,8 @@ Out of scope per ticket: <one line>
 ```
 
 An honest clean review beats a manufactured finding. Keep tooling issues out of the PR output.
+
+For the first round, use the top-level `summary` to explain the behavior change and the mechanism in 2–3 sentences from the pinned diff. For later rounds, use the comparison rules in [recheck.md](recheck.md#5-verdict-gate-round-file-and-documentation). Keep this internal explanation separate from `review_summary` and the verdict. Do not change the posting template or unattended reply format.
 
 **Validate, clean up, and document (per `meta.json["docs_mode"]`):**
 1. Write the round JSON to `meta.json["round_path"]` using `python3 -I` and `json.dump` (creating parent dirs). Only `STANDS` and `DEFENSIBLE` go in `findings[]` (never `UNVERIFIED` or `DROPPED`), with real `session` id and valid `agents` names (`design`, `reuse`, `general`, `claim`, `orchestrator`, `recheck`, `peer-reply`, `reviewer`). For every code-anchored finding, include `"code_context"`: 1–2 neutral sentences explaining what the anchored snippet does and why it was implemented this way in the context of the ticket (or PR goal when there is no ticket), giving quick orientation on the diff preview without repeating the finding itself. Include `"is_self_pr": meta["is_self_pr"]`.

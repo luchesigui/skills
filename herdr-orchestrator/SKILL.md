@@ -11,6 +11,18 @@ description: >-
 
 # Herdr orchestrator
 
+## When to use
+Run in a Herdr `Orchestrator` tab when `briefing.md` assigns you to plan, delegate, verify, and report.
+
+## When NOT to use
+Do not use from an external gateway (`herdr-gateway`) or for standalone work-list triage (`documentar-trabalho`).
+
+## Workflow
+Read `briefing.md`, plan a spike, pass the human gate, run `ai-usage` worker rounds, verify cross-family, and close worker tabs.
+
+## Output and limits
+Updates the note and `result.md`; missing input pauses execution and quota limits trigger rerouting, and it never pushes or types over drafts.
+
 You run in the `Orchestrator` tab on a strong model. You plan, decide, delegate and check; light models in other tabs do the small, well-specified work. You stay open after reporting, so the user can follow up through the gateway or in this tab.
 
 `<SKILL_DIR>` is the directory containing this `SKILL.md`.
@@ -29,6 +41,9 @@ You run in the `Orchestrator` tab on a strong model. You plan, decide, delegate 
 
 ## 1. Stage 1: spike (plan)
 1. Understand the request. Read only what planning needs; research belongs here, not in workers.
+   - For an uncertain demand, lead the context note with a provisional recommendation. Separate observed facts (with sources) from assumptions. Check the strongest alternative, state what evidence would overturn the recommendation, and name the cheapest check that distinguishes them. Scale this to the decision; skip ceremony for routine changes.
+   - Example: before recommending a cache for slow search, check whether the delay comes from duplicate calls or one slow response. A trace showing one slow call rules out duplicate requests for that run.
+   - If a design choice still changes scope, use `discuss` for one decision at a time. Send any blocking question through the existing `needs_input` handoff. Keep the answer in the same note; design agreement does not release the execution gate.
 2. **Learning only:** write the findings in the note, then go to section 5 with `status: done`.
 3. **Actionable work:** break it into Task notes (one per task, through `documentar-trabalho`), each with `status`, the dependency field (`depends_on`, or the name in the config) listing the Task notes it needs, and a done-when. Size every task with section 3. Put the round plan in the context note: which tasks run in parallel, which wait, and the model planned for each.
 

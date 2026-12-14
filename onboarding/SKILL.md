@@ -11,6 +11,18 @@ description: >-
 
 # Onboarding (set up a new gateway or harness once)
 
+## When to use
+Run once to set up or realign a gateway or coding harness for the skills and Herdr workflow.
+
+## When NOT to use
+Do not use in normal sessions or to push skills (`gerenciar-skills`).
+
+## Workflow
+Find the harness rules file, back it up, insert the rules block, link skills, configure `local/config.md`, and test reach.
+
+## Output and limits
+Reports changes and backups; conflicts or failed checks stop immediately, and it never commits or prints secrets.
+
 After this runs once, the harness never needs it again: the rules block and the linked skills carry the workflow. Look first, change only gaps, leave a correct setup untouched.
 
 `<SKILL_DIR>` is the directory containing this `SKILL.md`. Machine or person specific values live in `<SKILL_DIR>/local/config.md` (gitignored). Do not invent paths or hosts; confirm them on disk or ask.

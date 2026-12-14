@@ -5,9 +5,21 @@ description: Manages the shared skills library (the git repo luchesigui/skills, 
 
 # Gerenciar skills
 
+## When to use
+List, sync, link, add, update, or push skills in `luchesigui/skills`, or handle sync conflicts.
+
+## When NOT to use
+Do not use for third-party harness skills or private profile setup.
+
+## Workflow
+Locate the repo, check status or dry-run links, apply only approved changes and stop for separate commit and push approval.
+
+## Output and limits
+Reports repo status or updated links; missing repos or conflicts halt for input, and it never force-pushes or commits `local/`.
+
 The library is a git repo with a **flat layout**: each skill is a top-level folder `<name>/` containing `SKILL.md`. There is no `skills/` wrapper. Harnesses on this machine see the skills through one symlink per skill, created by `scripts/skills-link`. Each skill keeps machine or person specific state in its own gitignored `local/` folder (`*/local/`).
 
-`<SKILL_DIR>` is the directory containing this `SKILL.md`; the repo root is its parent.
+`<SKILL_DIR>` is the directory containing this `SKILL.md`; the repo root is its parent. Resolve every `scripts/` command below relative to `<SKILL_DIR>`, not the repo root.
 
 ## 0. Find the repo
 In order: env `SKILLS_REPO`; the parent of `<SKILL_DIR>` after resolving symlinks (`readlink -f`); `~/Projects/skills`; `~/Dev/skills`; `/home/box/agent-data/skills-repo`. Confirm with `git -C <dir> remote get-url origin` (it must end in `luchesigui/skills.git`). If not found, stop and tell the user. Never clone without being asked.
@@ -32,10 +44,12 @@ Run `scripts/skills-status`. It does a `git fetch`, then reports: branch, ahead/
 - Install the job with `scripts/skills-install-job --dry-run` first, then without the flag after the user agrees. macOS: launchd agent in `~/Library/LaunchAgents`. Linux/WSL: systemd user timer in `~/.config/systemd/user`, or a weekly crontab line (`0 10 * * 4`) when `systemctl --user` is not available. Remove with `--uninstall`. Templates live in `templates/launchd/` and `templates/systemd/`.
 
 ## 4. Add a skill
+First compare responsibilities, not just names. Extend the existing owner when two skills would answer the same request. For a genuinely new skill:
+
 1. Name in `[a-z0-9-]`, equal to the frontmatter `name`. Check it does not already exist in the repo or in a harness folder on this machine; if it does, ask.
-2. Create `<name>/SKILL.md` with `name` and `description` (what it does and when to use it). Add `scripts/`, `templates/` or `references/` as needed.
+2. Create `<name>/SKILL.md` with `name` and `description` (what it does and when to use it). Include `When to use`, `When NOT to use` (route near misses), `Workflow` and `Output and limits` (failure cases and approval boundaries). Give a concrete example when format matters. Add `scripts/`, `templates/` or `references/` as needed.
 3. **The skill must be generic.** No company, client, PR, person, meeting, machine specific path or secret. Anything specific is created by the skill's setup in `<name>/local/` (gitignored) and the shape ships as `templates/*.example.*`. It must work without `local/` (or run its setup).
-4. Run `scripts/skills-link`, test the skill in a harness, then "Push".
+4. Follow section 3, including the dry run and approval. Verify each installed `SKILL.md` with `test installed -ef source` and check discovery in a fresh session of the requested harness. Testing a scratch copy does not install it. Follow the approval gates in section 6.
 
 ## 5. Update a skill
 Edit it in the repo (or through the symlink, which is the same file). Do not edit mirrored copies (a Windows mirror, or `workflows/` on a bot box); edit the repo and re-sync. Then "Push".

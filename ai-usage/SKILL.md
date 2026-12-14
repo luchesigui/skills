@@ -10,6 +10,18 @@ description: >-
 
 # ai-usage
 
+## When to use
+Check subscription quota and pick a harness or model before starting or delegating coding agents.
+
+## When NOT to use
+Do not use to launch sessions or manage spaces (`herdr-gateway`).
+
+## Workflow
+Run the `ai-usage` script on the coding host, then use its stage routing for the round.
+
+## Output and limits
+Outputs JSON quota percentages and launch commands; signed-out or stale providers are flagged, and it never prints credentials.
+
 One command, one JSON. Readings cost 0 tokens and never print credentials.
 
 ```

@@ -47,6 +47,10 @@ If `author_notes.mode != "off"` and this recheck surfaced a clear, factual patte
 
 ## 5. Verdict, gate, round file, and documentation
 
+Use the existing top-level `summary` for the round, not `review_summary` (the draft for posting). Compare the last reviewed head to the pinned head using `recheck-info.md` and `recheck.diff`. Check the baseline against the previous completed review, especially after rebases or skipped rounds. Exclude base-only churn. Explain the behavioral difference first, then the mechanism and any remaining uncertainty in 2–3 sentences. Separate new replies from code changes. If the baseline is unavailable, say the delta is unknown and describe only the current snapshot. Never interpret a missing diff as proof that nothing changed.
+
+Example: “Clearing the search now resets the page number before requesting results. The previous round kept the old page, which could leave the list empty. Keyboard behavior wasn't tested.”
+
 Recheck `verdict` values:
 - `"nothing new"` — only merges from base branch / no PR code change and no author replies since the last round.
 - `"ready to approve"` — all of the reviewer's threads are fixed or settled, no new issues found, and no blocking peer threads remain open.

@@ -18,9 +18,13 @@ documentar-trabalho                       the context note is the durable record
 
 | Skill | What it does |
 |---|---|
+| [`humanize-text`](humanize-text/) | Draft or edit messages in English or PT-BR using the writer's voice and the reader's context. |
+| [`discuss`](discuss/) | Challenge a proposal and settle design choices one question at a time in the existing context note. |
+| [`explain`](explain/) | Walk through a concept, code path or PR round without starting a review. |
+| [`tldr`](tldr/) | Condense a reply or document to the result, caveats and pending decision. |
 | [`onboarding`](onboarding/) | One-time setup of a new gateway or harness: rules block, skill links, local config, reach to the coding host. |
 | [`review-pr`](review-pr/) | Evidence-based GitHub pull request review with parallel specialist agents, deterministic gating and your own voice. |
-| [`documentar-trabalho`](documentar-trabalho/) | Decides how much to write down about a piece of work and updates the right note in your notes vault. |
+| [`documentar-trabalho`](documentar-trabalho/) | Keep one note per task, sort follow-ups and surface blockers or overdue commitments. |
 | [`gerenciar-skills`](gerenciar-skills/) | Manages this library: list skills, check sync status, add or update a skill, push, resolve conflicts. |
 | [`herdr-gateway`](herdr-gateway/) | For gateways: open or resume a Herdr space per context, start the orchestrator, bring `result.md` back to the user. `/close-workspace` pauses or finishes a space. |
 | [`herdr-orchestrator`](herdr-orchestrator/) | For the orchestrator inside a space: plan, split into microtasks for light models, delegate in rounds, verify with another model family, close finished tabs, write the result. |
@@ -65,7 +69,7 @@ Then run each skill's setup the first time you use it (for example `/review-pr s
 
 ## Sync
 
-- Pull often: `git pull --rebase` (the `gerenciar-skills` skill and `scripts/skills-status` show where you stand).
+- Pull often: `git pull --rebase` (the `gerenciar-skills` skill and `gerenciar-skills/scripts/skills-status` show where you stand).
 - Push when you change a skill. Commit only skill files; `*/local/` is ignored on purpose.
 - On conflict, stop and resolve it deliberately (see `gerenciar-skills`). Never force-push.
 - `gerenciar-skills/scripts/skills-sync` does one sync: `git pull --rebase --autostash origin main`, then links new skills and removes broken links left by renamed skills (`skills-link --prune`). On conflict it aborts the rebase, logs and notifies; it never commits, pushes or resolves anything. `--dry-run` shows what it would pull. Log: `~/.local/state/skills-sync.log`.
