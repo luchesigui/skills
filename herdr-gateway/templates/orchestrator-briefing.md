@@ -16,6 +16,7 @@ Follow the `herdr-orchestrator` skill. This file is your whole starting context.
 - Gateway: <name> (it reads result.md; the user talks to it)
 - notify_command: <command to run after each result.md update, or "none">
 - auto_execute_after_spike: <false unless the user released it>
+- routing_difficulty: <ordinary by default; very_difficult only when the work is unusually hard>
 
 ## Known constraints
 - <deadlines, things the user said not to do, repos that are read-only>

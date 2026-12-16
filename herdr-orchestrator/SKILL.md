@@ -2,7 +2,7 @@
 name: herdr-orchestrator
 description: >-
   Use when you are the Orchestrator of a Herdr space (a briefing.md told
-  you to follow this skill): plan the work as a spike, split it into
+  you to follow this skill): plan the work in this same session, split it into
   microtasks small enough for light models, delegate them to worker tabs
   in rounds chosen by ai-usage, review, run a verifier from another model
   family, close finished tabs and write result.md for the gateway. Not for
@@ -35,7 +35,8 @@ Use [ai-usage](../ai-usage/SKILL.md#output) as the sole source of eligible launc
 2. Make sure `result.md` says `status: running`. You own `result.md` and the context note from now on (`documentar-trabalho` says how to write the note).
 3. If the note shows earlier progress, continue from its next step instead of starting over.
 
-## 1. Stage 1: spike (plan)
+## 1. Stage 1: plan (spike)
+This planning spike is part of the Orchestrator session. Do not request or launch a separate `spike` route; use `route.stages.orchestrator` for the session.
 1. Understand the request. Read only what planning needs; research belongs here, not in workers.
    - For uncertain demands, use only [the premise check](../discuss/SKILL.md#premise-check) on the evidence gathered. Record the returned assessment in the context note. Skip it for routine changes. If unavailable, mark the assessment pending.
    - Example: before recommending a cache for slow search, check whether the delay comes from duplicate calls or one slow response. A trace showing one slow call rules out duplicate requests for that run.
@@ -60,15 +61,16 @@ Workers decide the ordinary details themselves. **When a worker is not confident
 
 When two tasks of the same round are likely to edit the same files, put them in different rounds to avoid conflicting changes.
 
-**Workers get only their briefing.** One fresh session per task (no context carried between tasks). Workers do not load other skills, do not read the whole context note and do not write it. They write `tasks/<task-id>-report.md` in the context folder: what changed, the done-when output, doubts. Write each briefing from [templates/worker-briefing.md](templates/worker-briefing.md).
+**Workers get only their briefing.** One fresh session per task (no context carried between tasks). Workers do not load other skills, do not read the whole context note and do not write it. They write `tasks/<task-id>-report.md` in the context folder: what changed, the done-when output, doubts. Write each briefing from [templates/worker-briefing.md](templates/worker-briefing.md). A user who explicitly requests a direct worker bypasses this orchestrator workflow; the gateway starts the Worker role directly.
 
 **Review cheaply.** Run the done-when checks yourself and read the diff, not whole files. Then accept, or send one correction naming the exact failure, or take the task over. At most two attempts per task on a light worker; then escalate.
 
 ## 4. Stage 3: rounds
-Before each round, run `ai-usage --pretty` once on the coding host and use that reading for the whole round. Do not re-read per task.
+
+Before each round, run `ai-usage --pretty --difficulty <routing_difficulty>` once on the coding host and use that reading for the whole round. All roles are balanced by minimum known 5h/weekly headroom; existing role preferences break ties only. Workers use Sonnet Medium, Hydrogen Medium or Codex GPT-6.3-Astra Low. Use `route.stages.worker_mechanical` only for narrowly specified mechanical work; Hydrogen wins ties. Unknown quota is excluded, and respect `route.no_new_workers` and `route.no_work_at_all`. Do not re-read per task.
 
 1. Ready set: tasks not done whose dependencies are all done.
-2. Place each task on `route.stages.worker` (escalations on a strong model, with the reason in the Task note). Respect `route.no_new_workers` and `route.no_work_at_all`.
+2. Place each task on `route.stages.worker`; use `route.stages.worker_mechanical` only when the task meets the mechanical criteria above. Use the selected route from ai-usage's headroom ranking; do not override it based on provider preference. Escalations use a strong model, with the reason in the Task note. Respect `route.no_new_workers` and `route.no_work_at_all`.
 3. For each worker: on the herdr-app host `herdr-app do tab.new --name "<task-id>" --space "<space-id>" --folder "<ctx_dir>" --focus false`; on the coding host find the terminal (`hc ls --json`), check the shell is clean (`hc read --lines 400 tXX`), `hc send tXX "<launch>"`, wait for idle with an empty composer (`hc get tXX --json`), then `hc send tXX "Read tasks/<task-id>-briefing.md and do it."`.
 4. Watch with `hc wait tXX --timeout 180` and `hc read --lines 400 tXX`. If a worker stopped with a question, answer it in that tab with `hc send` (only if the composer is empty) and record the decision in the Task note; if the answer needs the user, ask through `result.md` with `status: needs_input`. Review each report (section 3), update the Task note's status, and close the worker's tab as soon as it is accepted (section 6).
 5. Update the Resume block after every round. Chained tasks start in the next round, with a new `ai-usage` reading.
@@ -76,7 +78,7 @@ Before each round, run `ai-usage --pretty` once on the coding host and use that 
 **Provider runs out** (the screen says limit, quota or rate, or the bucket fell below the threshold): do not restart the same harness. Save state in the Task note, open a tab on another harness selected by a fresh `ai-usage` reading with a briefing that says where the task stopped. If no provider has headroom, write `result.md` with `status: blocked`, the reset times from `ai-usage`, and stop. A quota reset does not resume work by itself.
 
 ## 5. Stage 4: verify and return
-1. **Verifier:** run `ai-usage` and start `route.stages.verifier` (a strong model from a different family than the workers) in its own tab. Give it the request, the done-when list, the artifacts or diff and the note path. It reviews and runs checks read-only and writes `verifier-report.md`. Real defects go back into a fix round; then verify again.
+1. **Verifier:** run `ai-usage --difficulty <routing_difficulty>` and select `route.verifiers_by_worker_family[<actual worker family>]`, not merely `route.stages.verifier`. If no worker ran, use `route.stages.verifier`. If outputs came from multiple families, verify each family with its distinct other-family route. Give it the request, done-when list, artifacts/diff and note path. It reviews and runs checks read-only and writes `verifier-report.md`. Real defects go back into a fix round; then verify again. If no independent verifier route is available, report verification as incomplete and do not claim fully verified.
 2. Close every worker and verifier tab you opened that is finished (section 6).
 3. Update the context note: result, evidence, what is still pending (separate what was verified here from what needs the user's device or account), and the exact next step. Commit it locally if the vault is versioned.
 4. Write `result.md` with `status: done` and, in the body, for the user: the result, what was verified and how, what is left, the next step, the note path, and where to follow up (`<space> → Orchestrator`). Run `notify_command` if there is one.
