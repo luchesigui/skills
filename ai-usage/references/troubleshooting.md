@@ -17,7 +17,8 @@ Claude does not need the trick: `claude -p "/usage" --output-format json --no-se
 ## Codex shows no data or old data
 The script reads the last `rate_limits` event in `~/.codex/sessions/**/rollout-*.jsonl` (or `$CODEX_HOME`). No file means no Codex session ran on this machine yet: open one once. If the Codex CLI changes that format, the bucket shows a note and stays unknown instead of guessing.
 
-## Model slugs (verified 05/12/2026)
+The script prefers the live Codex app-server quota query when `codex login status` confirms a ChatGPT login. It uses newline-delimited JSON-RPC (`initialize`, `initialized`, `account/rateLimits/read`) and maps primary/secondary windows using their reported `windowDurationMins`, `usedPercent`, and `resetsAt`. If the live read times out, fails, or lacks usable window data, the existing rollout snapshot is used; an API-key login does not query ChatGPT subscription quota. Live values are marked verified only when returned by the authenticated app-server request.
+
 The script returns `launch` commands; this list is only for debugging.
 - agy: `gemini-4-neon-{low,medium,high,xhigh}`, `gemini-4-hydrogen-{...}`, `gemini-4-carbon-{low,medium,high}` (reserve, same Gemini bucket). Use only these Gemini slugs. Slugs already include the effort; prefer the full slug over slug + `--effort`.
 - O agy também lista slugs Claude, mas eles não são usados: modelos Anthropic rodam só pelo `claude` CLI. Nunca rode modelos Anthropic pelo agy, nem modelos Gemini fora do agy.
