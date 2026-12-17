@@ -16,6 +16,7 @@ Checks:
   schema      (--validate-round) round file and finding keys match the round JSON contract
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -306,17 +307,77 @@ def check_round_schema(data):
     allowed_agents = valid_agents()
     if not isinstance(data, dict):
         return ["round file must be a JSON object"]
-    for k in ("pr", "round", "kind", "date", "head", "session", "short", "summary", "agents", "not_verified", "findings"):
+    required = ("pr", "round", "kind", "date", "head", "session", "short", "summary", "agents", "not_verified", "findings")
+    for k in required:
         if k not in data:
             errors.append(f"top-level missing `{k}`")
+    blocked = data.get("blocked")
+    is_blocked = isinstance(blocked, str) and bool(blocked.strip())
+    if "blocked" in data and blocked and not is_blocked:
+        errors.append("`blocked` must be a non-empty string")
+    for key in ("pr", "round"):
+        value = data.get(key)
+        if type(value) is not int or value <= 0:
+            errors.append(f"invalid `{key}`: {value!r} (expected a positive integer)")
     if data.get("kind") not in ("review", "recheck"):
         errors.append(f"invalid kind: {data.get('kind')!r} (expected 'review' or 'recheck')")
-    sess = str(data.get("session") or "")
+    for key in ("date", "short"):
+        value = data.get(key)
+        if not isinstance(value, str) or not value.strip():
+            errors.append(f"invalid/empty `{key}`: {value!r}")
+    head = data.get("head")
+    if not (isinstance(head, str) and head.strip()) and not (is_blocked and head == ""):
+        errors.append(f"invalid/empty `head`: {head!r}")
+    summary = data.get("summary")
+    if not (isinstance(summary, str) and summary.strip()) and not is_blocked:
+        errors.append(f"invalid/empty `summary`: {summary!r}")
+    agents = data.get("agents")
+    valid_agent_map = (isinstance(agents, dict) and bool(agents) and
+                       all(isinstance(k, str) and k.strip() and isinstance(v, str) and v.strip()
+                           for k, v in agents.items()))
+    valid_agent_text = isinstance(agents, str) and bool(agents.strip())
+    if not (valid_agent_map or valid_agent_text) and not is_blocked:
+        errors.append("invalid/empty `agents` (expected non-empty string or non-empty string map)")
+    elif is_blocked and agents not in ("none", "") and not (valid_agent_map or valid_agent_text):
+        errors.append("invalid `agents` for blocked round")
+    if not isinstance(data.get("not_verified"), list) or any(not isinstance(x, str) for x in data.get("not_verified", [])):
+        errors.append("`not_verified` must be a list of strings")
+    if not isinstance(data.get("findings"), list):
+        errors.append("`findings` must be a list")
+    elif is_blocked and data["findings"]:
+        errors.append("blocked round must have empty `findings`")
+    if "is_self_pr" in data and not isinstance(data["is_self_pr"], bool):
+        errors.append("`is_self_pr` must be a boolean")
+    if "gh_repo" in data and (not isinstance(data["gh_repo"], str) or not data["gh_repo"].strip()):
+        errors.append("`gh_repo` must be a non-empty string")
+    if "review_summary" in data and data["review_summary"] is not None:
+        if not isinstance(data["review_summary"], str):
+            errors.append("`review_summary` must be a string or null")
+        elif (data.get("kind") == "review" and not data.get("is_self_pr") and
+              not is_blocked and not data["review_summary"].strip()):
+            errors.append("postable review has empty `review_summary`")
+    if "gate" in data and data["gate"] is not None:
+        tally = data["gate"]
+        valid_tally_dict = (isinstance(tally, dict) and bool(tally) and
+                            type(tally.get("checked")) is int and type(tally.get("failed")) is int)
+        if not ((isinstance(tally, str) and bool(tally.strip())) or valid_tally_dict):
+            errors.append("`gate` must be a non-empty string or a tally object with integer `checked` and `failed`")
+    if "candidate_gate" in data:
+        tally = data["candidate_gate"]
+        if not isinstance(tally, dict) or any(type(tally.get(k)) is not int for k in ("checked", "passed", "failed")):
+            errors.append("`candidate_gate` must be an object with integer `checked`, `passed`, and `failed`")
+    if "unverified" in data and not isinstance(data["unverified"], list):
+        errors.append("`unverified` must be a list")
+    sess = data.get("session")
+    sess = sess if isinstance(sess, str) else ""
     if not sess or sess.startswith(("unattended-", "<", "TODO", "none")):
         errors.append(f"invalid/placeholder session id: {sess!r}")
-    if data.get("kind") == "recheck" and not data.get("verdict"):
-        errors.append("recheck round missing `verdict`")
-    for i, f in enumerate(data.get("findings") or []):
+    if data.get("kind") == "recheck" and (not isinstance(data.get("verdict"), str) or not data["verdict"].strip()):
+        errors.append("recheck round missing/invalid `verdict`")
+    for i, f in enumerate(data.get("findings") if isinstance(data.get("findings"), list) else []):
+        if not isinstance(f, dict):
+            errors.append(f"finding #{i}: must be a JSON object")
+            continue
         fid = f.get("id") or f"#{i}"
         missing = [k for k in REQUIRED_FINDING_KEYS if not f.get(k) and f.get(k) != 0]
         if missing:
@@ -347,6 +408,51 @@ def check_round_schema(data):
     return errors
 
 
+def check_candidate_gate_evidence(data, candidate_gate_path, diff_text):
+    """Check that a review round has a valid, current receipt for candidate gating."""
+    blocked = data.get("blocked") if isinstance(data, dict) else None
+    if not isinstance(data, dict) or data.get("kind") != "review" or (isinstance(blocked, str) and blocked.strip()):
+        return []
+    if not candidate_gate_path:
+        return ["--candidate-gate <DIR>/gate.json is required for review rounds (pass --allow-legacy only for historical rounds)"]
+    try:
+        with open(candidate_gate_path, encoding="utf-8") as fh:
+            receipt = json.load(fh)
+    except OSError as e:
+        return [f"candidate gate receipt {candidate_gate_path!r} could not be read: {e}"]
+    except (ValueError, UnicodeError) as e:
+        return [f"candidate gate receipt {candidate_gate_path!r} is invalid JSON: {e}"]
+    if not isinstance(receipt, dict):
+        return ["candidate gate receipt must be a JSON object"]
+    errors = []
+    if receipt.get("kind") != "candidate_gate":
+        errors.append("candidate gate receipt `kind` must be 'candidate_gate'")
+    expected_diff = hashlib.sha256(diff_text.encode("utf-8")).hexdigest()
+    if receipt.get("diff_sha256") != expected_diff:
+        errors.append("candidate gate receipt `diff_sha256` does not match the current diff")
+    counts = ("checked", "passed", "failed")
+    counts_valid = True
+    for key in counts:
+        value = receipt.get(key)
+        if type(value) is not int or value < 0:
+            errors.append(f"candidate gate receipt `{key}` must be a non-negative integer")
+            counts_valid = False
+    results = receipt.get("results")
+    if not isinstance(results, list):
+        errors.append("candidate gate receipt `results` must be a list")
+    if counts_valid:
+        if receipt["passed"] + receipt["failed"] != receipt["checked"]:
+            errors.append("candidate gate receipt counts must satisfy passed + failed == checked")
+        if isinstance(results, list) and len(results) != receipt["checked"]:
+            errors.append("candidate gate receipt `results` length must equal checked")
+        final_findings = data.get("findings") or []
+        if not isinstance(final_findings, list):
+            final_findings = []
+        if receipt["checked"] < len(final_findings):
+            errors.append("candidate gate receipt checked count is smaller than the final findings count")
+    return errors
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("findings")
@@ -354,6 +460,8 @@ def main():
     ap.add_argument("--head", required=True)
     ap.add_argument("--out")
     ap.add_argument("--validate-round", action="store_true", help="also validate round-file JSON schema")
+    ap.add_argument("--candidate-gate", help="pre-challenge candidate gate receipt JSON path")
+    ap.add_argument("--allow-legacy", action="store_true", help="allow historical review rounds without candidate gate evidence")
     ap.add_argument("--fill-hunks", action="store_true", help="auto-populate missing hunk fields in-place from --diff")
     a = ap.parse_args()
     data = json.load(open(a.findings, encoding="utf-8"))
@@ -395,6 +503,8 @@ def main():
               "".join(f"\n    {k}: {checks[k]['detail']}" for k in failed))
 
     schema_errors = check_round_schema(data) if a.validate_round else []
+    if a.validate_round and not a.allow_legacy:
+        schema_errors.extend(check_candidate_gate_evidence(data, a.candidate_gate, diff_text))
     if schema_errors:
         print("SCHEMA FAIL:")
         for e in schema_errors:
@@ -403,8 +513,23 @@ def main():
     print(f"gate: {len(findings)} checked, {len(findings) - n_fail} pass, {n_fail} fail"
           + (f", {len(schema_errors)} schema errors" if a.validate_round else ""))
     if a.out:
+        receipt = (
+            {"checked": len(findings), "failed": n_fail, "schema_errors": schema_errors, "results": out}
+            if a.validate_round else
+            {
+                "version": 1,
+                "kind": "candidate_gate",
+                "checked": len(findings),
+                "passed": len(findings) - n_fail,
+                "failed": n_fail,
+                "diff_sha256": hashlib.sha256(diff_text.encode("utf-8")).hexdigest(),
+                "candidates_sha256": hashlib.sha256(json.dumps(findings, sort_keys=True).encode("utf-8")).hexdigest(),
+                "schema_errors": schema_errors,
+                "results": out,
+            }
+        )
         json.dump(
-            {"checked": len(findings), "failed": n_fail, "schema_errors": schema_errors, "results": out},
+            receipt,
             open(a.out, "w", encoding="utf-8"),
             indent=1,
         )

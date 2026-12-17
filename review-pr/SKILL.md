@@ -60,7 +60,7 @@ Any review/recheck mode can be **unattended** (prompt ends with `unattended`, e.
 - Never ask the user anything. If Design has no matching frame → skip Design and record `"design: skipped, no matching frame"` in `agents`/`not_verified`.
 - Skip configured interactive hooks (`hooks.pre_review` / `hooks.post_review`) because the scheduler owns them. Skip Section 7 and do not prompt for author mannerism edits (only record automatically if `author_notes.mode == "auto"`).
 - If the review cannot run (empty diff, `gh` failing, worktree failing), still write the round file (if `docs.mode != "none"`) with `"blocked": "<reason>"` and empty `findings: []`.
-- Final reply is **one line**; the round file and PR note (if enabled) are the output.
+- Final reply is one line; the round file and PR note (if enabled) are the output. No bullet lists or multi-line recap.
 
 Interactive (not unattended): if `hooks.pre_review` is set in `config.json`, run it before step 1 (substituting `{pr}` and `{gh_repo}`).
 
@@ -118,14 +118,14 @@ Write each applicable brief from [agents.md](agents.md) to `<DIR>/briefs/<role>.
     --effort <effort> --out <DIR>/<role>.md
   ```
 
-Wait for all agents. Any agent that errors, times out, or returns empty is marked `"did not run"` in `Agents:` / `Not verified:`, never treated as clean.
+Wait for all agents via completion notifications or bounded process `wait`, never `sleep` polling loops. Any agent that errors, times out, or returns empty is marked `"did not run"` in `Agents:` / `Not verified:`, never treated as clean.
 
 ## 3. Devil's advocate (orchestrator)
 
 Runs in the orchestrator (it holds the claim, threads, author notes, and all findings without having generated them). Exception: if findings exceed `routing.da_overflow_threshold` (default 15) and `da_overflow` is enabled, split by file between the orchestrator and `da_overflow`.
 
 1. **Merge duplicates** (same file, overlapping lines, same point: keep clearest wording, list all agreeing agents).
-2. **Gate (deterministic, before arguing):** write merged findings to `<DIR>/findings.json` and run:
+2. **Gate (deterministic, before Devil's Advocate):** write merged candidate findings to `<DIR>/findings.json` (use `[]` if specialists produced no candidates) and run this command before Devil's Advocate, even when all candidates are later dropped or zero candidates exist, because final `--validate-round` requires `--candidate-gate <DIR>/gate.json`:
    ```
    python3 -I <SKILL_DIR>/scripts/gate.py <DIR>/findings.json --diff <DIR>/pr.diff --head <DIR>/head --out <DIR>/gate.json
    ```
@@ -139,7 +139,8 @@ Runs in the orchestrator (it holds the claim, threads, author notes, and all fin
    - **REPEAT**: already made in an open or resolved thread → drop to `Already raised`.
    - **FOLLOW-UP**: extends/half-addressed an existing thread → keep, referencing the thread or replying inside it. Mark **HOLD** if moot depending on an open thread's answer.
 4. **Argue for the code as it is** (read the real code at `<DIR>/head`, never trust agent excerpts):
-   - consistency with an existing pattern or legacy parity requested by the ticket;
+   - consistency with an existing pattern or legacy parity requested by the ticket is counterevidence, but precedent alone cannot dismiss concrete harm introduced by the PR (e.g. leaked test/mock state, a runtime/type bug, or a broken repo-profile invariant); such harm stands unless concrete counterevidence shows it cannot occur or is explicitly out of scope;
+   - drop pure style/preference nits; don't demand unrelated cleanup of pre-existing defects in unchanged code;
    - scope in `claim.md`, `ticket.md`, or `repo-profile.md` (flag, pending confirmation, follow-up story → drop or turn into a brief question);
    - `roadmap` ("next story") findings stand only when the next story explicitly names the file/function/behavior it will change and friction is concrete; vague "might make it harder" is DROPPED, and unready stories are questions at most;
    - ticket decided approach asked for this shape → `DEFENSIBLE` at most (unless `ticket.md` flagged it as post-hoc edited by the PR author);

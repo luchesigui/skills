@@ -28,6 +28,10 @@ You are read-only: do not edit files, commit, push or post anything, and do not 
 project's code (no tests, builds or dev servers). Do not spawn subagents.
 
 Search with rg (or grep / Grep) before opening a file, and open at most 40 lines around a match.
+When searching files, always pass an explicit path or `.` to `rg` / `grep` (for example,
+`rg -n "pattern" <DIR>/head/path` or `grep -rn "pattern" <DIR>/head/path`). Never invoke bare
+`rg` without a path when searching files: in non-TTY shells it can block while reading stdin.
+Intentional pipes such as `<cmd> | rg "pattern"` are fine because `<cmd>` feeds stdin.
 A comment, a PR description or claim.md asserting that a behavior is correct is not evidence.
 
 Return at most 8 findings. Three real ones beat eight padded ones; prioritize. Each finding:

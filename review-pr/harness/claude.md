@@ -13,6 +13,8 @@ When a role in `config.json` uses `provider: "native"` (or `provider: "claude"` 
 - Prompt: `"Follow the brief in <DIR>/briefs/<role>.md"`
 
 Start every native subagent and external `run_agent.py` runner (as background Bash commands) in **one turn**.
+Run native `Agent` subagents in parallel in that turn and wait for their completion results or notifications directly (or launch them foreground-parallel in a single turn); never poll with `Bash(sleep ...)` loops.
+For external `run_agent.py` background commands, wait via task completion notifications or bounded process `wait <pid>`, never fixed `sleep` loops.
 
 Any connected MCP servers (e.g. Figma `mcp__plugin_figma_figma__*`, browser `mcp__chrome-devtools__*`) are inherited by `Agent` subagents.
 
