@@ -100,8 +100,36 @@ def build_payload(findings, commit_id, body=None, post=False):
     return payload
 
 
-def gh(args, input_text=None):
-    return common.run(["gh"] + args, input_text=input_text, timeout=120)
+def gh(args, input_text=None, check=True):
+    return common.run(["gh"] + args, input_text=input_text, timeout=120, check=check)
+
+
+def review_lookup(gh_repo, pr, review_id):
+    """Fetch a staged review; return (review, None) or (None, error)."""
+    r = gh(["api", f"repos/{gh_repo}/pulls/{pr}/reviews/{review_id}"], check=False)
+    if r.returncode == 0:
+        try:
+            return json.loads(r.stdout), None
+        except ValueError as e:
+            return None, f"couldn't parse GitHub review response: {e}"
+    if r.returncode == 4 or "HTTP 404" in r.stderr or "Not Found" in r.stderr:
+        return None, None
+    return None, r.stderr.strip() or f"GitHub API lookup failed (exit {r.returncode})"
+
+
+def staged_review_error(staged, lookup):
+    """Return refusal reason if prior staging cannot safely be replaced."""
+    review_id = staged.get("review_id") if isinstance(staged, dict) else None
+    if not review_id:
+        return "prior staged record has no usable review id; refusing to stage again"
+    review, error = lookup(review_id)
+    if error:
+        return f"couldn't verify prior staged review {review_id}: {error}; refusing to stage again"
+    if review is None:
+        return None
+    state = review.get("state") or "unknown"
+    url = review.get("html_url") or staged.get("url") or "(URL unavailable)"
+    return f"prior review {review_id} still exists with state {state}: {url}; refusing to stage again"
 
 
 def pending_reviews(gh_repo, pr, login):
@@ -173,7 +201,10 @@ def main():
     if data.get("posted"):
         fail([f"posted before: {data['posted'].get('url')}"], "this round was already posted")
     if data.get("staged"):
-        print(f"note: this round was already staged before: {data['staged'].get('url')}")
+        reason = staged_review_error(data["staged"], lambda review_id: review_lookup(gh_repo, a.pr, review_id))
+        if reason:
+            fail([reason], "round already staged")
+        print("note: previous staged review was not found; allowing restaging")
 
     findings, errors = select_findings(data.get("findings") or [], split_ids(a.only), split_ids(a.skip))
     if errors:

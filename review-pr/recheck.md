@@ -45,24 +45,13 @@ If `author_notes.mode != "off"` and this recheck surfaced a clear, factual patte
 - In `auto` mode: save it directly and mention it in one line.
 - In unattended mode with `propose`: never prompt or edit `authors/`; note it in `## Notes` if documenting.
 
-## 5. Verdict, gate, round file, and documentation
+## 5. Verdict and round finalization
 
-Use the [round summary instructions](SKILL.md#round-summary) with the recheck evidence. Do not repeat the original PR description.
+Use the [round summary instructions](references/round-summary.md) with the recheck evidence. Do not repeat the original PR description. Complete the recheck-specific checks and choose one verdict:
 
-Recheck `verdict` values:
 - `"nothing new"` — only merges from base branch / no PR code change and no author replies since the last round.
-- `"ready to approve"` — all of the reviewer's threads are fixed or settled, no new issues found, and no blocking peer threads remain open.
-- `"our threads clear (peer threads open)"` — all of the reviewer's threads are fixed/settled, but other reviewers still have unresolved blocking threads.
+- `"ready to approve"` — all reviewer threads are fixed or settled, no new issues found, and no blocking peer threads remain open.
+- `"our threads clear (peer threads open)"` — reviewer threads are fixed/settled, but other reviewers still have unresolved blocking threads.
 - `"follow-ups drafted"` — one or more follow-up replies or new findings are drafted in `findings[]`.
 
-Before finishing:
-1. Build the round JSON (`meta.json["round_path"]`) with `python3 -I` and `json.dump`:
-   - `kind: "recheck"`, real `session` id from the harness file (never a placeholder), `recheck: [...]` table, `verdict`, and `findings: [...]` (only `STANDS`/`DEFENSIBLE` drafted follow-ups; set `agents: "recheck"` or `"peer-reply"`, and keep all required schema fields including `code_context`: 1–2 neutral sentences on what the anchored snippet does and why it was implemented this way in the context of the ticket/PR). Put unverified items in `unverified[]`, never in `findings[]`.
-2. Run the gate with schema validation and hunk fill:
-   ```
-   python3 -I <SKILL_DIR>/scripts/gate.py <round_path> --diff <DIR>/pr.diff --head <DIR>/head --validate-round --fill-hunks
-   ```
-   Fix any FAIL or schema error before finishing, and record the gate tally in `"gate"`.
-3. Remove the worktree: `git -C <repo_dir> worktree remove <DIR>/head`.
-4. Document per `meta.json["docs_mode"]` (`none`: skip note; `skill` / `folder`: append the round under `## What we suggested` and update `## Outcome`; never edit front matter if `docs.external_front_matter` is true).
-5. Interactive only: if `hooks.post_review` is set in `config.json`, run it. Unattended: reply in one line.
+Then follow [shared round finalization](references/finalize-round.md). Unattended: reply in one line.

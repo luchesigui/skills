@@ -23,18 +23,12 @@ Read-only for everyone involved: never edit the repository, commit, push, post c
 
 Out of scope everywhere: formatting or lint rules already enforced by the repository's CI, moves that only reshuffle code without clear benefit (extract method, rename for taste, add narrating comments), comment/doc reflows, and cosmetic polish on internal docs/Storybook unless requested. Check `<DIR>/repo-profile.md` for additional repo-specific exclusions.
 
-## Author preflight (before opening or updating a PR)
+When preparing a PR from a repository template, follow [author preflight](references/author-preflight.md). This authoring mode stays within `review-pr`; it is not a separate skill.
 
-For authoring, run only this check, then return to the existing PR creation workflow. No review agents, review rounds or new templates.
-
-1. Confirm repository, base and intended head. Look for an existing PR on that branch. Read the applicable template and retain its headings, comments and checklist order. For updates, preserve the author's unrelated content.
-2. Inspect `git status --short`, staged and unstaged changes, untracked paths and the full committed `git diff <base>...<head>`. Verify the remote head before publication. Flag missing intended work, unrelated commits and unpushed differences separately. Never silently stage or discard anything.
-3. Match every title and body claim to evidence in that diff or a verified result for that revision. Leave unrun checks unchecked. Distinguish local checks from CI. A clean working tree is not evidence of passing tests.
-4. Return the proposed text and any blockers. Stop on unresolved scope, missing evidence for a required claim, ambiguous destination or a moved head. Recheck after corrections. Only the publishing workflow may push or create/update a PR with explicit approval; verify the remote result afterward.
 
 ## Paths & Configuration
 
-Resolve `<SKILL_DIR>` as the directory containing this `SKILL.md`, and `<STATE_DIR>` via `python3 -I <SKILL_DIR>/scripts/common.py` (default `<SKILL_DIR>/local/`, or `REVIEW_PR_HOME`, or `~/.config/review-pr/` if the skill folder is read-only).
+Resolve `<SKILL_DIR>` as the directory containing this `SKILL.md`. Resolve `<STATE_DIR>` and the config path from `python3 -I <SKILL_DIR>/scripts/doctor.py --detect-json`; use the reported `state_dir` and `config_path` (default `<SKILL_DIR>/local/`, or `REVIEW_PR_HOME`, or `~/.config/review-pr/` if the skill folder is read-only). Do not invoke `common.py` as a CLI unless it explicitly supports one.
 
 Before step 1:
 1. Read the harness file for the tool you are running in (work dir `<DIR>`, session id, native subagent & MCP names):
@@ -128,7 +122,7 @@ Wait for all agents. Any agent that errors, times out, or returns empty is marke
 
 ## 3. Devil's advocate (orchestrator)
 
-Runs in the orchestrator (it holds the claim, threads, author notes, and all findings without having generated them). Exception: if >15 findings remain after merging and `da_overflow` is enabled, split by file between the orchestrator and `da_overflow`.
+Runs in the orchestrator (it holds the claim, threads, author notes, and all findings without having generated them). Exception: if findings exceed `routing.da_overflow_threshold` (default 15) and `da_overflow` is enabled, split by file between the orchestrator and `da_overflow`.
 
 1. **Merge duplicates** (same file, overlapping lines, same point: keep clearest wording, list all agreeing agents).
 2. **Gate (deterministic, before arguing):** write merged findings to `<DIR>/findings.json` and run:
@@ -138,6 +132,7 @@ Runs in the orchestrator (it holds the claim, threads, author notes, and all fin
    In `evidence`, put only repo code in backticks (plain text for external specs/tickets/Figma). Act on each FAIL:
    - `anchor`: re-anchor to the nearest commentable line named by the gate if it still carries the point; else move to `Unverified`.
    - `quotes` / `refs`: evidence isn't in the code → **DROPPED** with `gate: <detail>`. Don't argue a gate-failed finding.
+   - `suggestion`: repair the suggestion block so it matches the anchored diff, or drop the finding; never keep a failing suggestion as postable.
    Re-run on changed items at most twice.
 3. **Overlap check against `existing-comments.md` (mandatory, every finding, by point not just line):**
    - **NEW**: proceed.
@@ -166,31 +161,11 @@ Follow [recheck.md](recheck.md).
 
 Read `<STATE_DIR>/voice.md` if present (otherwise [review defaults](templates/voice.example.md)). For prose, apply only [the editing pass](../humanize-text/SKILL.md#editing-pass) to the vetted draft, using this review profile rather than a second profile. Keep anchors, suggestion blocks, evidence and severity intact; run the review gate on the final wording. If the editor is unavailable, use the PR defaults below. This skill owns all review decisions and posting permissions.
 
-Core defaults when not overridden by `voice.md`:
-- **Short & scannable:** 1–2 sentences (problem, then ask). Separate short paragraphs with blank lines (what happens / why it matters / ask).
-- **Lead with what exists:** name the existing helper/component/messages file and why reusing it matters.
-- **Concrete suggestions:** ```` ```suggestion ```` for few-line edits (one-click apply); short code sketch for bigger reshapes; open ideas framed as questions with a fallback.
-- **Design mismatches:** state both values (design vs implementation). If cropping/exporting a visual comparison screenshot, save to `<DIR>/screenshots/` (and `config.user.screenshot_dir` if configured) and tell the user where to paste it.
-- **Uncertainty:** ask as a confirmation question when unchecked at runtime or contradicted by PR screenshots; ask what unused-looking code does rather than asserting it's dead.
-- **Extra linters:** one short comment per file listing every location from `<DIR>/linters.txt`.
-- **Tone:** argue from why it matters (never `"I prefer"`), label taste honestly (`"nit:"`), no praise padding, one topic per comment, anchored on a diff line.
-- **Self-PRs (`meta.json["is_self_pr"]`):** skip draft review summary; offer to apply fixes directly on the branch instead.
-
-**Staging vs posting (only when the user explicitly asks):**
-- **Stage** (`scripts/stage.py <n>`): creates a pending review from the validated round; only the user sees it until they edit and submit it in GitHub's Files changed tab.
-- **Post** (`scripts/stage.py <n> --post`): submits the same review immediately as a `COMMENT`, so it is public on the PR. Use it only when the user says "post"; the comments shown in the review are what they approved.
-- Both refuse replies in existing threads and findings without a file/line; the user posts those by hand (or `--skip` them). Both refuse while the user already has a pending review on the PR; offer to submit that pending review instead when the user asked to post.
-- Tell the user which comments need pasted images (comment link + image path). They can add images while a staged review is still pending; after a post they edit the published comment to add them.
-- Re-check `headRefOid` right before staging or posting (`stage.py` refuses a moved head unless `--allow-moved-head`; prefer a recheck instead). Before `PATCH`ing an existing comment, back up its old body to `<DIR>`.
-- A one-line comment can't become multi-line (delete & repost only if no replies). An empty ```` ```suggestion ```` block deletes the anchored lines.
+Use the short review defaults in [voice.example.md](templates/voice.example.md); detailed staging/posting safeguards are in [staging.md](references/staging.md). `praise` is opt-in there. Self-PRs (`meta.json["is_self_pr"]`): skip draft review summary; offer to apply fixes directly on the branch instead.
 
 ## 6. Output, validation & documentation
 
-For every **interactive full review** and **shallow review**, even when clean, place this after the head check and before Ticket or findings. Expand the [round comparison](references/round-summary.md) into one paragraph per meaningful change. Explain the implementation choice, state ownership and relevant calls or boundaries rather than listing files. Keep unattended output unchanged.
-
-Raise a specific review question or alternative only when a mechanism in the diff makes a plausible consequence worth checking. Separate observed behavior from unverified behavior or intent. No obligatory criticism, no bypassing the gated findings process, and don't repeat a formal finding here. A short path/symbol reference and the existing full diff may support the overview; don't add hunks or a diff parser. Leave unattended output unchanged.
-
-Group by file in diff order, most important first within a file:
+For every **interactive full review** and **shallow review**, even when clean, place the overview after the head check and before Ticket or findings. Group by functional/architectural change, not file or specialist; give a title and plain-language explanation supported by PR/ticket evidence, distinguishing claimed intent from observed behavior. List associated files/hunks; a file may appear in multiple changes with different hunks. Omit uncertain/invalid references, skip narration of obvious hunks, and use one entry for a narrow PR. Generate `<DIR>/changes.json` and render with `python3 -I <SKILL_DIR>/scripts/changes.py <DIR>/changes.json --diff <DIR>/pr.diff`; paste the Markdown into `### What changed`. For harnesses without collapsible Markdown, show compact file references and link/point to the full GitHub diff rather than dumping code. Reuse the same overview in the PR note `## What the PR does` when notes are enabled. Leave recheck and unattended outputs unchanged.
 
 ```markdown
 ## Review: #<n> <title> (<files> files, +<a>/-<d>)
@@ -200,7 +175,7 @@ Not verified: <...>
 
 ### What changed
 
-<One paragraph per meaningful change, following the guidance above.>
+<Rendered conceptual changes from changes.py, following the guidance above.>
 
 ### Ticket <id> <title> (<type>, <state>)   (omit if no ticket)
 | # | Criterion / approach / decision | Verdict | Where |
@@ -227,39 +202,8 @@ An honest clean review beats a manufactured finding. Keep tooling issues out of 
 
 Fill the top-level `summary` from [round comparison](references/round-summary.md) using already gathered evidence. Keep it separate from `review_summary` (the posting draft) and the verdict. Preserve the unattended response format.
 
-**Validate, clean up, and document (per `meta.json["docs_mode"]`):**
-1. Write the round JSON to `meta.json["round_path"]` using `python3 -I` and `json.dump` (creating parent dirs). Only `STANDS` and `DEFENSIBLE` go in `findings[]` (never `UNVERIFIED` or `DROPPED`), with real `session` id and valid `agents` names (`design`, `reuse`, `general`, `claim`, `orchestrator`, `recheck`, `peer-reply`, `reviewer`). For every code-anchored finding, include `"code_context"`: 1–2 neutral sentences explaining what the anchored snippet does and why it was implemented this way in the context of the ticket (or PR goal when there is no ticket), giving quick orientation on the diff preview without repeating the finding itself. Include `"is_self_pr": meta["is_self_pr"]`.
-2. Run the final gate with schema validation and automatic hunk extraction:
-   ```
-   python3 -I <SKILL_DIR>/scripts/gate.py <round_path> --diff <DIR>/pr.diff --head <DIR>/head --validate-round --fill-hunks
-   ```
-   Fix any FAIL or schema error, re-run until green, and record the tally in `"gate"`.
-3. Remove the worktree: `git -C <repo_dir> worktree remove <DIR>/head`.
-4. **Documentation per `docs.mode`:**
-   - **`none`**: do not write any PR markdown note; the round JSON in `<DIR>` stays ephemeral.
-   - **`skill`**: create/update `<reviews_dir>/PR-<n> <short title>.md` (one file per PR, appending a `### Round <k> (<date>, head <short sha>)` section under `## What we suggested` and updating `## Outcome` / `## Notes`).
-   - **`folder`**: create/update `<reviews_dir>/PR-<n> <short title>.md`. If `docs.external_front_matter` is true (e.g. an external dashboard/vault owns front matter), edit only the body sections (`## What the PR does`, `## What we suggested`, `## Outcome`, `## Notes`) and never edit front matter or `## Timeline`.
-5. Interactive only: if `hooks.post_review` is set in `config.json`, run it (substituting `{pr}`, `{gh_repo}`, `{session_id}`, `{round_path}`).
+**Validate, clean up, document, and run the hook:** follow [shared round finalization](references/finalize-round.md).
 
 ## 7. Grow this skill & track author mannerisms
 
-After the user reacts to a review (drops, rewrites, adds comments) or asks to calibrate:
-1. Measure outcomes first:
-   - If `hooks.outcomes` is set in `config.json`, run it.
-   - Else if `docs.mode != "none"`, run `python3 -I <SKILL_DIR>/scripts/outcomes.py`.
-2. Read the PR's `outcomes.json` (if available), relevant entries in `<STATE_DIR>/past-reviews.md`, and the matching `<STATE_DIR>/repos/<slug>.md`. Use the user's feedback and verified PR evidence to distinguish reusable lessons from one-off outcomes. A posted comment is evidence of what the reviewer chose to raise. Verify the underlying behavior before turning it into a check.
-3. **Propose** each update clearly before writing it:
-   - Dropped comment → propose a scoped exception in `<STATE_DIR>/repos/<slug>.md` under "Not worth raising" when the same rationale applies to future changes.
-   - Rewritten comment → adjust `<STATE_DIR>/voice.md`.
-   - Confirmed miss, peer finding the user wants to learn from, or incorrect Devil's Advocate dismissal → propose a "Learned checks" entry in `<STATE_DIR>/repos/<slug>.md` with a trigger, what to verify, and a source PR or local review reference. Update a matching entry when new evidence refines it. Keep one-off observations in the history. A single case can justify a check when the consequence is clear and the same mechanism can recur.
-   - Keep this calibration in local state. Propose changes to the shared briefs only when the user asks to improve the public skill and the lesson applies across repositories.
-   - **Author mannerism** (when `author_notes.mode != "off"` and this review/recheck revealed a concrete, recurring review behavior — e.g. silently resolving unfixed threads, backing pushback with accurate specs, preferring chat on large PRs):
-     - If `author_notes.mode == "propose"` (default): propose the exact one-line factual observation with PR number to the user; on approval run:
-       ```
-       python3 -I <SKILL_DIR>/scripts/authors.py add-note <author_login> --pr <n> --name "<display_name>" --note "<observation>"
-       ```
-     - If `author_notes.mode == "auto"`: record directly and mention it in the summary.
-     - Keep author notes strictly factual, tied to PR numbers, and focused on review/collaboration patterns (never personal judgments, never quoted in PR comments).
-4. Append a one-line summary of the calibration and its source to `<STATE_DIR>/past-reviews.md`. Apply confirmed profile entries on later reviews when the current diff touches their trigger. Findings still need current-head evidence and the usual gate.
-
-Ask before removing or reversing an existing rule.
+Follow [grow.md](references/grow.md) after feedback or when asked to calibrate.

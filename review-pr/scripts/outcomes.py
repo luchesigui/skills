@@ -59,6 +59,22 @@ def my_pr_comments(gh_repo, pr_num, me):
     return [c for c in items if ((c.get("user") or {}).get("login") or "").lower() == me.lower()]
 
 
+def aggregate_outcome(agg, row):
+    if row["outcome"] == "self-pr":
+        return
+    for key, names in (("by_agent", row["agents"]), ("by_category", [row["category"]])):
+        for name in names:
+            b = agg[key].setdefault(name, {"drafted": 0, "posted": 0, "rewritten": 0, "not posted": 0, "pending": 0})
+            b["drafted"] += 1
+            b[row["outcome"]] += 1
+
+
+def finish_aggregates(agg):
+    for b in list(agg["by_agent"].values()) + list(agg["by_category"].values()):
+        decided = b["posted"] + b["rewritten"] + b["not posted"]
+        b["used_rate"] = round((b["posted"] + b["rewritten"]) / decided, 2) if decided else None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("pr", nargs="?", type=int)
@@ -170,12 +186,7 @@ def main():
                     if outcome == "rewritten":
                         row["posted"] = "\n\n---\n\n".join(c["body"] for c in hits)
                 rows.append(row)
-                if outcome != "self-pr":
-                    for key, names in (("by_agent", row["agents"]), ("by_category", [row["category"]])):
-                        for name in names:
-                            b = agg[key].setdefault(name, {"drafted": 0, "posted": 0, "rewritten": 0, "not posted": 0, "pending": 0})
-                            b["drafted"] += 1
-                            b[outcome] += 1
+                aggregate_outcome(agg, row)
 
         added = [
             {
@@ -193,9 +204,7 @@ def main():
         with open(os.path.join(pdir, "outcomes.json"), "w", encoding="utf-8") as fh:
             json.dump({"findings": rows, "added": added}, fh, indent=2)
 
-    for b in list(agg["by_agent"].values()) + list(agg["by_category"].values()):
-        decided = b["posted"] + b["rewritten"] + b["not posted"]
-        b["used_rate"] = round((b["posted"] + b["rewritten"]) / decided, 2) if decided else None
+    finish_aggregates(agg)
 
     if not args.pr:
         with open(os.path.join(data_dir, "outcomes.json"), "w", encoding="utf-8") as fh:

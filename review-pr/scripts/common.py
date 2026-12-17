@@ -61,6 +61,7 @@ DEFAULT_CONFIG = {
         "custom_commands": {},
     },
     "routing": {
+        "da_overflow_threshold": 15,
         "small_diff_max_files": 5,
         "small_diff_max_lines": 50,
         "escalate_min_lines": 800,

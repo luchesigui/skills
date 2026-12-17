@@ -2,6 +2,10 @@
 
 Copy this file to `local/voice.md` (or let `/review-pr setup` generate one from your recent GitHub PR comments) and customize it to match how you write code reviews.
 
+## Optional praise
+
+Default: `praise: false` (off). To enable it, set `praise: true` in this guide or your copied `local/voice.md`. When enabled, allow at most one short, concrete sentence naming something genuinely well done; never use generic praise.
+
 ## Principles
 
 - **Short & direct:** 1–2 sentences (what happens, then the ask). Cut long consequence chains and unnecessary line-range tours.

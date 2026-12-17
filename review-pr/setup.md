@@ -57,8 +57,13 @@ Offer two ways to create `<STATE_DIR>/voice.md`:
 
 1. Write `<STATE_DIR>/config.json` with `python3 -I` and `json.dump`.
 2. Create empty `<STATE_DIR>/past-reviews.md` if it doesn't exist yet.
-3. Run:
+3. If the current checkout has a detectable GitHub origin, run:
+   ```
+   python3 -I <SKILL_DIR>/scripts/bootstrap_profile.py --repo-dir <checkout>
+   ```
+   (If origin detection is unavailable, pass `--repo <owner>/<repo>`.) Show the draft, ask the user to accept or edit it, and only then save the approved content at `<STATE_DIR>/repos/<owner>__<repo>.md`. Never overwrite an existing repo profile; check first and leave it unchanged.
+4. Run:
    ```
    python3 -I <SKILL_DIR>/scripts/doctor.py
    ```
-4. Show the doctor output and tell the user they're ready to run `/review-pr <number>` (and that they can create optional per-repo rules in `<STATE_DIR>/repos/<owner>__<repo>.md` anytime).
+5. Show the doctor output and tell the user they're ready to run `/review-pr <number>`.

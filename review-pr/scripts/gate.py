@@ -57,13 +57,22 @@ def parse_diff(text):
     """Return ({path: [set(new-side line numbers)]}, set(deleted_paths), {path: [(header, [(new_line, raw_line)])]})."""
     files, deleted, hunks_text = {}, set(), {}
     cur, prev_from, hunk, h_lines, n = None, None, None, None, 0
+    def diff_path(raw):
+        raw = raw.strip()
+        if raw.startswith('"'):
+            try:
+                raw = json.loads(raw)
+            except (ValueError, TypeError):
+                pass
+        return raw
+
     for line in text.splitlines():
         if line.startswith("--- "):
-            prev_from = re.sub(r"^a/", "", line[4:].strip())
+            prev_from = re.sub(r"^a/", "", diff_path(line[4:]))
             hunk = None
             continue
         if line.startswith("+++ "):
-            path = line[4:].strip()
+            path = diff_path(line[4:])
             if path == "/dev/null":
                 cur = None
                 if prev_from and prev_from != "/dev/null":

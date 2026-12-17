@@ -135,15 +135,21 @@ Report:
   where a tiny outer guard wrapper avoids running the hooks at all.
 - Code to delete: an abstraction with one caller, a dead branch, defensive code for a state the
   types already exclude, or unused messages/constants.
+- Overbuilt shape: unnecessary config, wrapper, or indirection, or a changed type weakened by
+  casts, `any`, optional/partial, or a dropped invariant. Use category `shape` and give the
+  concrete simpler or safer shape.
 - When an existing component carries behavior the new code drops (a preview, link, export, or
   guard), state the missing behavior first, not just "duplicates X".
 - Respect legacy-replacement exceptions documented in <DIR>/repo-profile.md.
 
-A finding MUST name the existing symbol and its path:line, and say why it is equivalent. If you
-didn't find an existing one, there is no finding.
+A finding that claims an existing equivalent MUST name the existing symbol and its path:line, and
+say why it is equivalent. If you didn't find an existing one, there is no reuse finding.
+Shape/cleanup findings use category `shape` and still need anchored code evidence; they do not
+need an `existing:` line.
 
-Agent-specific line per finding:
-    existing: <path:line> <symbol> - <why it is equivalent, or how to extend it>
+Agent-specific lines per finding:
+    category: reuse | shape
+    existing: <path:line> <symbol> - <why it is equivalent, or how to extend it>   (reuse findings only)
 
 Do not report bugs, design or style; other agents cover them.
 ```
@@ -192,9 +198,12 @@ schemas, tests, and the repo's conventions and best practices.
    "Coverage is low" is not a finding. Check the repo's test file naming convention.
 6. Conventions from the full instruction chain (<DIR>/agents-chain.md) and <DIR>/repo-profile.md:
    comments that merely restate code, naming conventions, i18n rules, module/import boundaries.
+7. Shape/type hygiene (category: shape): flag a changed type weakened by casts, `any`,
+   optional/partial, or a lost invariant, and needless config/indirection added with the change;
+   give the concrete safer shape. Do not report pure style.
 
 Agent-specific lines per finding:
-    category: tripwire | correctness | schema | tests | conventions
+    category: tripwire | correctness | schema | tests | conventions | shape
     scenario: <input or state -> wrong result>   (required for correctness; no scenario, no finding)
 
 Do not report design, reuse or claim vs behavior; other agents cover them.

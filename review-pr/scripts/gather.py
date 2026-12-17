@@ -101,7 +101,7 @@ def build_existing_comments(threads, reviews, issue_comments, me):
         for rep in cs[1:]:
             ra = ((rep.get("author") or {}).get("login") or "unknown")
             entry += f"\n  - reply @{ra} ({(rep.get('createdAt') or '')[:10]}): {collapse(rep.get('body'), 220)}"
-        if me and any(((c.get("author") or {}).get("login") or "").lower() == me.lower() for c in cs):
+        if me and ((root.get("author") or {}).get("login") or "").lower() == me.lower():
             ours.append(entry)
         elif status == "open":
             peer_open.append(entry)
@@ -130,6 +130,21 @@ def build_existing_comments(threads, reviews, issue_comments, me):
     return "\n".join(parts), len(ours), len(peer_open)
 
 
+def changed_files(diff_text, pr_files):
+    import gate
+    parsed, deleted, _ = gate.parse_diff(diff_text)
+    paths = sorted(set(parsed) | deleted)
+    return paths or sorted({f["path"] for f in (pr_files or []) if f.get("path")})
+
+
+def is_stale_worktree(path, main_wt, target_wt):
+    absolute = os.path.abspath(path)
+    if absolute in {os.path.abspath(main_wt), os.path.abspath(target_wt)}:
+        return False
+    parts = absolute.rstrip(os.sep).split(os.sep)
+    return "review-pr" in parts or (len(parts) >= 2 and parts[-2].startswith("review-") and parts[-1] == "head")
+
+
 def prune_and_setup_worktree(repo_dir, out_dir, pr_num, head_sha):
     common.run(["git", "-C", repo_dir, "worktree", "prune"], check=False)
     wt_list = common.run(["git", "-C", repo_dir, "worktree", "list", "--porcelain"], check=False).stdout
@@ -140,7 +155,7 @@ def prune_and_setup_worktree(repo_dir, out_dir, pr_num, head_sha):
         if line.startswith("worktree "):
             cur_wt = line.split(" ", 1)[1].strip()
         elif line == "" and cur_wt:
-            if "/review-pr/" in cur_wt and os.path.abspath(cur_wt) != target_wt:
+            if is_stale_worktree(cur_wt, repo_dir, target_wt):
                 try:
                     mtime = os.path.getmtime(cur_wt)
                     if now - mtime > 48 * 3600:
@@ -212,8 +227,9 @@ def find_instructions_chain(head_dir, files):
     return sorted(found, key=lambda p: (p.count("/"), p))
 
 
-def extract_designs(pr_json, issue_comments, threads):
+def extract_designs(pr_json, issue_comments, threads, reviews=()):
     texts = [pr_json.get("body") or ""]
+    texts += [c.get("body") or "" for c in reviews]
     texts += [c.get("body") or "" for c in issue_comments]
     for th in threads:
         for c in (th.get("comments") or {}).get("nodes") or []:
@@ -599,7 +615,7 @@ def main():
     open(os.path.join(out_dir, "related.md"), "w", encoding="utf-8").write(extract_related_notes(reviews_dir, note_fm))
     open(os.path.join(out_dir, "repo-profile.md"), "w", encoding="utf-8").write(repo_md or "none\n")
 
-    files = [f["path"] for f in (pr_json.get("files") or []) if f.get("path")]
+    files = changed_files(diff_text, pr_json.get("files"))
     agents_chain = find_instructions_chain(head_dir, files)
     open(os.path.join(out_dir, "agents-chain.md"), "w", encoding="utf-8").write("\n".join(agents_chain) + "\n")
 
@@ -622,8 +638,8 @@ def main():
     design_cfg = cfg.get("design") or {}
     figma_matches = []
     if has_ui and args.mode == "review":
-        open(os.path.join(out_dir, "designs.md"), "w", encoding="utf-8").write(extract_designs(pr_json, issue_comments, threads_gql))
-        open(os.path.join(out_dir, "design-keywords.md"), "w", encoding="utf-8").write(extract_design_keywords(head_dir, files))
+        open(os.path.join(out_dir, "designs.md"), "w", encoding="utf-8").write(extract_designs(pr_json, issue_comments, threads_gql, reviews))
+        open(os.path.join(out_dir, "design-keywords.md"), "w", encoding="utf-8").write(extract_design_keywords(head_dir, ui_files))
         fslice, figma_matches = slice_figma_map(design_cfg.get("figma_map") or "", ui_files)
         open(os.path.join(out_dir, "figma-files.md"), "w", encoding="utf-8").write(fslice)
 
@@ -692,7 +708,7 @@ def main():
         "cross_stack": cross_stack,
         "escalate_general": is_sensitive or wide_or_shared,
         "split_general_by_language": cross_stack and (is_sensitive or total_lines > escalate_min),
-        "general_effort": "medium" if is_sensitive else "low",
+        "general_effort": "medium" if is_sensitive else None,
         "small_diff_eligible": small_diff_eligible,
         "issue_tracker": (cfg.get("issue_tracker") or {}).get("type", "none"),
         "ticket_ids": ticket_ids,
